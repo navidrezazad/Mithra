@@ -17,6 +17,11 @@ struct NavigateCommands: Commands {
     var body: some Commands {
         CommandMenu("Navigate") {
             Group {
+                Button("Go to Project…") {
+                    NSApp.sendAction(#selector(CodeEditWindowController.openProjectPicker(_:)), to: nil, from: nil)
+                }
+                .keyboardShortcut("p", modifiers: [.control, .command])
+
                 Button("Reveal in Project Navigator") {
                     NSApp.sendAction(#selector(ProjectNavigatorViewController.revealFile(_:)), to: nil, from: nil)
                 }
@@ -61,11 +66,13 @@ struct NavigateCommands: Commands {
                 Button("Go Forward") {
                     editor?.goForwardInHistory()
                 }
+                .keyboardShortcut(.rightArrow, modifiers: [.control, .command])
                 .disabled(!(editor?.canGoForwardInHistory ?? false))
 
                 Button("Go Back") {
                     editor?.goBackInHistory()
                 }
+                .keyboardShortcut(.leftArrow, modifiers: [.control, .command])
                 .disabled(!(editor?.canGoBackInHistory ?? false))
             }
             .disabled(editor == nil)

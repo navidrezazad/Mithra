@@ -11,6 +11,7 @@ enum UtilityAreaTab: WorkspacePanelTab, CaseIterable {
     var id: Self { self }
 
     case terminal
+    case agents
     case debugConsole
     case output
 
@@ -18,6 +19,8 @@ enum UtilityAreaTab: WorkspacePanelTab, CaseIterable {
         switch self {
         case .terminal:
             return "Terminal"
+        case .agents:
+            return "Agents"
         case .debugConsole:
             return "Debug Console"
         case .output:
@@ -29,6 +32,8 @@ enum UtilityAreaTab: WorkspacePanelTab, CaseIterable {
         switch self {
         case .terminal:
             return "terminal"
+        case .agents:
+            return "bubble.left.and.bubble.right"
         case .debugConsole:
             return "ladybug"
         case .output:
@@ -40,6 +45,8 @@ enum UtilityAreaTab: WorkspacePanelTab, CaseIterable {
         switch self {
         case .terminal:
             UtilityAreaTerminalView()
+        case .agents:
+            UtilityAreaAgentsView()
         case .debugConsole:
             UtilityAreaDebugView()
         case .output:

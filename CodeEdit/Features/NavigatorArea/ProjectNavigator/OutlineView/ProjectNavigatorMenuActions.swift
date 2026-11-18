@@ -72,6 +72,75 @@ extension ProjectNavigatorMenu {
     }
 
     /// Action that opens in an external editor
+    /// Opens the folder as a workspace of its own, in a new window.
+    @objc
+    func openInNewWindow() {
+        guard let item, item.isFolder else { return }
+        CodeEditDocumentController.shared.openDocument(withContentsOf: item.url, display: true) { _, _, _ in }
+    }
+
+    /// Opens a new terminal in the folder, or in the file's folder.
+    @objc
+    func newTerminalHere() {
+        guard let item, let utilityArea = workspace?.utilityAreaModel else { return }
+        utilityArea.addTerminal(rootURL: item.isFolder ? item.url : item.url.deletingLastPathComponent())
+        utilityArea.selectedTab = .terminal
+        if utilityArea.isCollapsed {
+            utilityArea.togglePanel()
+        }
+    }
+
+    /// The folder, or the file's folder.
+    private var itemFolder: URL? {
+        guard let item else { return nil }
+        return item.isFolder ? item.url : item.url.deletingLastPathComponent()
+    }
+
+    /// Opens a terminal in the folder (or the file's folder) and starts a new Claude Code chat in it.
+    @MainActor
+    @objc
+    func newClaudeChatHere() {
+        guard let folder = itemFolder, let workspace else { return }
+        AgentTerminalActions.startChat(with: .claude, in: folder, workspace: workspace)
+    }
+
+    /// Opens a terminal in the folder (or the file's folder) and starts a new Codex chat in it.
+    @MainActor
+    @objc
+    func newCodexChatHere() {
+        guard let folder = itemFolder, let workspace else { return }
+        AgentTerminalActions.startChat(with: .codex, in: folder, workspace: workspace)
+    }
+
+    /// Pastes the selected items' paths into the terminal.
+    @MainActor
+    @objc
+    func sendPathsToTerminal() {
+        guard let workspace else { return }
+        let urls = selectedItems().map(\.url).sorted { $0.path < $1.path }
+        AgentTerminalActions.sendPaths(urls, in: workspace)
+    }
+
+    /// Shows the Agents tab with the chats that ran in the folder (or the file's folder).
+    @MainActor
+    @objc
+    func showAgentChats() {
+        guard let folder = itemFolder, let workspace else { return }
+        AgentTerminalActions.showChats(in: folder, workspace: workspace)
+    }
+
+    /// Limits searches to the folder, or to the file's folder, and opens the Find navigator.
+    @objc
+    func findInFolder() {
+        guard let item, let workspace, let searchState = workspace.searchState else { return }
+        searchState.searchFolder = item.isFolder ? item.url : item.url.deletingLastPathComponent()
+        (workspace.windowControllers.first as? CodeEditWindowController)?.openSearchNavigator()
+        let query = searchState.searchQuery
+        if !query.isEmpty {
+            Task { await searchState.search(query) }
+        }
+    }
+
     @objc
     func openWithExternalEditor() {
         /// Using  `Process` to open all of the selected files at the same time.

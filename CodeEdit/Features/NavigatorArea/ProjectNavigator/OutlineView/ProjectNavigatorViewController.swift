@@ -38,6 +38,17 @@ final class ProjectNavigatorViewController: NSViewController {
     weak var workspace: WorkspaceDocument?
     weak var editor: Editor?
 
+    /// A pending report of the expanded project folders to search, sent once expanding and collapsing settle.
+    var expandedFoldersReport: DispatchWorkItem?
+
+    /// Observes "Go to Project…" (see ``focusProject(_:)``).
+    var focusProjectObserver: NSObjectProtocol?
+
+    /// Collapsed folders waiting to have their items forgotten, by folder ID (see ``scheduleUnload(of:)``).
+    var pendingFolderUnloads: [String: DispatchWorkItem] = [:]
+    /// How long a folder stays collapsed before its items are forgotten.
+    static let collapsedFolderUnloadDelay: TimeInterval = 180
+
     var iconColor: SettingsData.FileIconStyle = .color {
         willSet {
             if newValue != iconColor {
@@ -115,6 +126,9 @@ final class ProjectNavigatorViewController: NSViewController {
                 }
             }
         }
+        /// Index the project folders that were restored expanded.
+        scheduleExpandedFoldersReport()
+        observeProjectFocusRequests()
 
         /// "No Filter Results" label.
         noResultsLabel = NSTextField(labelWithString: "No Filter Results")
@@ -134,6 +148,9 @@ final class ProjectNavigatorViewController: NSViewController {
     }
 
     deinit {
+        if let focusProjectObserver {
+            NotificationCenter.default.removeObserver(focusProjectObserver)
+        }
         outlineView?.removeFromSuperview()
         scrollView?.removeFromSuperview()
         noResultsLabel?.removeFromSuperview()

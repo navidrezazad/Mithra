@@ -71,7 +71,9 @@ struct EditorAreaView: View {
                             return true
                         }
                 } else {
-                    LoadingFileView(selected.file.name)
+                    LoadingFileView(selected.file.name, url: selected.file.resolvedURL) {
+                        editor.setSelectedTab(selected)
+                    }
                         .onAppear {
                             if let file = selected.file.fileDocument {
                                 self.codeFile = { [weak file] in file }

@@ -22,7 +22,9 @@ extension SettingsData {
                 "Font",
                 "Font Size",
                 "Terminal Cursor Style",
-                "Blink Cursor"
+                "Blink Cursor",
+                "Scrollback",
+                "Alert when a background terminal needs attention"
             ]
             .map { NSLocalizedString($0, comment: "") }
         }
@@ -60,6 +62,17 @@ extension SettingsData {
         /// If `true`, use a login shell.
         var useLoginShell: Bool = true
 
+        /// How many lines of output each terminal keeps for scrolling back. Every open terminal holds its
+        /// scrollback in memory, including terminals that aren't visible.
+        var scrollbackLines: Int = Self.defaultScrollbackLines
+
+        /// If `true`, a terminal that isn't being looked at alerts when a long command finishes, or when a program
+        /// rings the bell or asks for a notification (see ``TerminalActivityMonitor``).
+        var alertsForBackgroundTerminals: Bool = true
+
+        static let defaultScrollbackLines = 5_000
+        static let scrollbackLineOptions = [1_000, 5_000, 10_000, 50_000]
+
         /// Default initializer
         init() {}
 
@@ -78,6 +91,12 @@ extension SettingsData {
             self.useTextEditorFont = try container.decodeIfPresent(Bool.self, forKey: .useTextEditorFont) ?? true
             self.useShellIntegration = try container.decodeIfPresent(Bool.self, forKey: .useShellIntegration) ?? true
             self.useLoginShell = try container.decodeIfPresent(Bool.self, forKey: .useLoginShell) ?? true
+            self.scrollbackLines = try container.decodeIfPresent(Int.self, forKey: .scrollbackLines)
+                ?? Self.defaultScrollbackLines
+            self.alertsForBackgroundTerminals = try container.decodeIfPresent(
+                Bool.self,
+                forKey: .alertsForBackgroundTerminals
+            ) ?? true
         }
     }
 

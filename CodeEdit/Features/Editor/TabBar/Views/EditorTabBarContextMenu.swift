@@ -104,6 +104,10 @@ struct EditorTabBarContextMenu: ViewModifier {
                     Button("Export Preview as HTML...") {
                         exportMarkdownPreview()
                     }
+
+                    Button("Export Preview as PDF...") {
+                        exportMarkdownPreviewAsPDF()
+                    }
                 }
             }
 
@@ -117,6 +121,13 @@ struct EditorTabBarContextMenu: ViewModifier {
                 Button("Reveal in Project Navigator") {
                     workspace.listenerModel.highlightedFileItem = item.file
                 }
+
+                Button("Show Changes Made on Disk…") {
+                    if let document = item.file.fileDocument {
+                        DiskChangesWindow.show(for: document)
+                    }
+                }
+                .disabled(item.file.fileDocument?.contentBeforeExternalChange == nil)
 
                 Button("Open in New Window") {
 
@@ -181,11 +192,17 @@ struct EditorTabBarContextMenu: ViewModifier {
         NSPasteboard.general.setString(upPath + downPath, forType: .string)
     }
 
-    private func exportMarkdownPreview() {
-        let markdown = item.file.fileDocument?.content?.string
+    private var markdownText: String {
+        item.file.fileDocument?.content?.string
             ?? (try? String(contentsOf: item.file.url, encoding: .utf8))
             ?? ""
+    }
 
-        MarkdownPreviewExporter.exportHTML(markdown: markdown, sourceURL: item.file.url)
+    private func exportMarkdownPreview() {
+        MarkdownPreviewExporter.exportHTML(markdown: markdownText, sourceURL: item.file.url)
+    }
+
+    private func exportMarkdownPreviewAsPDF() {
+        MarkdownPreviewExporter.exportPDF(markdown: markdownText, sourceURL: item.file.url, window: NSApp.keyWindow)
     }
 }

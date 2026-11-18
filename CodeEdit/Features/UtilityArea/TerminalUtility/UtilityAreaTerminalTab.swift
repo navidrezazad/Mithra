@@ -18,6 +18,8 @@ struct UtilityAreaTerminalTab: View {
 
     @FocusState private var isFocused: Bool
 
+    @ObservedObject private var activity = TerminalActivityMonitor.shared
+
     var body: some View {
         let terminalTitle = Binding<String>(
             get: {
@@ -46,11 +48,26 @@ struct UtilityAreaTerminalTab: View {
             }
         } icon: {
             Image(systemName: "terminal")
+                .overlay(alignment: .topTrailing) {
+                    // Something happened while the terminal wasn't being looked at (see TerminalActivityMonitor).
+                    if activity.needsAttention.contains(terminal.id) {
+                        Circle()
+                            .fill(Color.accentColor)
+                            .frame(width: 6, height: 6)
+                            .offset(x: 3, y: -2)
+                            .help("Finished a command or needs attention")
+                    }
+                }
         }
         .contextMenu {
             Button("Rename...") {
                 isFocused = true
             }
+
+            Button("Copy Last Output") {
+                TerminalSessionManager.shared.copyLastCommandOutput(of: terminal.id)
+            }
+            .disabled(TerminalSessionManager.shared.lastCommandOutput(of: terminal.id) == nil)
 
             if selectedIDs.contains(terminal.id) && selectedIDs.count > 1 {
                 Button("Kill Terminals") {

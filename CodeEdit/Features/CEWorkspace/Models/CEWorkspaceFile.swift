@@ -122,12 +122,31 @@ final class CEWorkspaceFile: Codable, Comparable, Hashable, Identifiable, Editor
     /// Returns a boolean that is true if the contents of the directory at this path are
     ///
     /// Does not indicate if this is a folder, see ``isFolder`` to first check if this object is also a directory.
+    ///
+    /// Used for the navigator icon, so it runs whenever a row is drawn: it stops at the first entry instead of
+    /// listing the folder, and treats a cloud-only folder as non-empty instead of making iCloud fetch it.
     var isEmptyFolder: Bool {
-        (try? CEWorkspaceFile.fileManager.contentsOfDirectory(
-            at: resolvedURL,
-            includingPropertiesForKeys: nil,
-            options: .skipsSubdirectoryDescendants
-        ).isEmpty) ?? true
+        let url = resolvedURL
+        if url.isCloudOnly {
+            return false
+        }
+        guard let directory = opendir(url.path) else {
+            return true
+        }
+        defer { closedir(directory) }
+        while let entry = readdir(directory) {
+            var name = entry.pointee.d_name
+            let capacity = MemoryLayout.size(ofValue: name)
+            let isDotEntry = withUnsafePointer(to: &name) { pointer in
+                pointer.withMemoryRebound(to: CChar.self, capacity: capacity) {
+                    strcmp($0, ".") == 0 || strcmp($0, "..") == 0
+                }
+            }
+            if !isDotEntry {
+                return false
+            }
+        }
+        return true
     }
 
     /// Returns a boolean that is true if the file item is the root folder of the workspace.

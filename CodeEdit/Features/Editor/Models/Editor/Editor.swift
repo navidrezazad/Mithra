@@ -60,7 +60,13 @@ final class Editor: ObservableObject, Identifiable {
     @Published var history: Deque<CEWorkspaceFile> = []
 
     /// Currently selected tab.
-    @Published private(set) var selectedTab: Tab?
+    @Published private(set) var selectedTab: Tab? {
+        didSet {
+            if let url = selectedTab?.file.url, url != oldValue?.file.url {
+                workspace?.noteRecentFile(url)
+            }
+        }
+    }
 
     @Published var temporaryTab: Tab?
 
@@ -284,13 +290,63 @@ final class Editor: ObservableObject, Identifiable {
     }
 
     func selectMarkdownPresentation(_ presentation: Tab.Presentation) {
-        guard let file = selectedTab?.file, file.url.isMarkdownDocument else {
+        setMarkdownPresentation(presentation)
+    }
+
+    /// Shows a Markdown tab as source, preview, or both side by side, by replacing the tab in place.
+    /// If the file already has a tab with that presentation (separate source and preview tabs), selects it.
+    /// - Parameters:
+    ///   - presentation: The presentation to show.
+    ///   - tab: The tab to change. Defaults to the selected tab.
+    ///   - line: A zero-based source line to reveal once the tab appears.
+    func setMarkdownPresentation(_ presentation: Tab.Presentation, for tab: Tab? = nil, revealing line: Int? = nil) {
+        guard let tab = tab ?? selectedTab, tab.file.url.isMarkdownDocument else {
             return
         }
 
-        openTab(tab: markdownTab(for: file, presentation: presentation))
+        if tab.presentation == presentation {
+            if let line {
+                tab.revealLine(line)
+            }
+            return
+        }
+
+        if let existing = existingMarkdownTab(for: tab.file, presentation: presentation) {
+            existing.rangeTranslator.pendingRevealLine = line
+            openTab(tab: existing)
+            return
+        }
+
+        let replacement = Tab(
+            workspace: workspace,
+            file: tab.file,
+            presentation: presentation,
+            cursorPositions: tab.cursorPositions
+        )
+        replacement.scrollPosition = tab.scrollPosition
+        replacement.rangeTranslator.pendingRevealLine = line
+        replaceTab(tab, with: replacement)
     }
 
+    /// Replaces a tab with another at the same position, keeping it selected (and temporary, if it was).
+    private func replaceTab(_ tab: Tab, with replacement: Tab) {
+        guard let index = tabs.firstIndex(of: tab) else {
+            openTab(tab: replacement)
+            return
+        }
+
+        let wasTemporary = temporaryTab == tab
+        var updatedTabs = tabs
+        updatedTabs.remove(at: index)
+        updatedTabs.insert(replacement, at: index)
+        tabs = updatedTabs
+        if wasTemporary {
+            temporaryTab = replacement
+        }
+        setSelectedTab(replacement)
+    }
+
+    /// Opens the file's source and preview as two separate tabs, source first.
     func openMarkdownPair(for file: CEWorkspaceFile) {
         guard file.url.isMarkdownDocument else {
             openTab(file: file)
@@ -300,14 +356,31 @@ final class Editor: ObservableObject, Identifiable {
             return
         }
 
+        if let sideBySide = existingMarkdownTab(for: file, presentation: .split) {
+            let sourceTab = Tab(
+                workspace: workspace,
+                file: file,
+                presentation: .source,
+                cursorPositions: sideBySide.cursorPositions
+            )
+            replaceTab(sideBySide, with: sourceTab)
+        }
+
         let source = markdownTab(for: file, presentation: .source)
         let preview = markdownTab(for: file, presentation: .markdownPreview)
 
         if !tabs.contains(source) {
-            openTab(tab: source)
+            // Put the source in front of an already open preview tab.
+            openTab(tab: source, at: tabs.firstIndex(of: preview))
         }
 
         openTab(tab: preview)
+    }
+
+    /// An open tab for a Markdown file, in any presentation, so opening the file again selects it.
+    private func existingMarkdownTab(for file: CEWorkspaceFile) -> Tab? {
+        guard file.url.isMarkdownDocument else { return nil }
+        return tabs.first { $0.file == file }
     }
 
     /// Opens a tab in the editor.
@@ -317,10 +390,9 @@ final class Editor: ObservableObject, Identifiable {
     ///   - asTemporary: indicates whether the tab should be opened as a temporary tab or a permanent tab.
     func openTab(file: CEWorkspaceFile, asTemporary: Bool) {
         if file.url.isMarkdownDocument {
-            // Markdown files open directly in the rendered preview; the raw source is available on
-            // demand via Editor ▸ Markdown ▸ Show Source.
-            let preview = markdownTab(for: file, presentation: .markdownPreview)
-            openTab(tab: preview)
+            // Markdown files open directly in the rendered preview (or select the file's open tab); the
+            // source, or both side by side, is available via Editor ▸ Markdown.
+            openTab(tab: existingMarkdownTab(for: file) ?? markdownTab(for: file, presentation: .markdownPreview))
             return
         }
 
@@ -397,10 +469,10 @@ final class Editor: ObservableObject, Identifiable {
     ///   - fromHistory: Indicates whether the tab has been opened from going back in history.
     func openTab(file: CEWorkspaceFile, at index: Int? = nil, fromHistory: Bool = false) {
         if file.url.isMarkdownDocument {
-            // Markdown files open directly in the rendered preview; the raw source is available on
-            // demand via Editor ▸ Markdown ▸ Show Source.
-            let preview = markdownTab(for: file, presentation: .markdownPreview)
-            openTab(tab: preview, at: index, fromHistory: fromHistory)
+            // Markdown files open directly in the rendered preview (or select the file's open tab); the
+            // source, or both side by side, is available via Editor ▸ Markdown.
+            let tab = existingMarkdownTab(for: file) ?? markdownTab(for: file, presentation: .markdownPreview)
+            openTab(tab: tab, at: index, fromHistory: fromHistory)
             return
         }
 
@@ -464,7 +536,25 @@ final class Editor: ObservableObject, Identifiable {
             throw EditorError.noWorkspaceAttached
         }
 
-        try item.file.loadCodeFile()
+        let file = item.file
+        if file.resolvedURL.isCloudOnly {
+            // Loading reads the whole file, which for a cloud-only file waits for iCloud. Download it in the
+            // background; the tab shows its progress and opens the file once it's local.
+            CloudFileDownloader.shared.download(file.resolvedURL) { [weak self, weak file] downloaded in
+                guard downloaded, let self, let file, file.fileDocument == nil,
+                      self.tabs.contains(where: { $0.file == file }) else {
+                    return
+                }
+                do {
+                    try file.loadCodeFile()
+                } catch {
+                    self.logger.error("Error opening file: \(error)")
+                }
+            }
+            return
+        }
+
+        try file.loadCodeFile()
     }
 
     private func confirmOpeningLargeFileIfNeeded(_ file: CEWorkspaceFile) -> Bool {

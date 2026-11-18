@@ -46,6 +46,8 @@ final class CEWorkspaceFileManager {
     var flattenedFileItems: [String: CEWorkspaceFile]
     /// Maps all directories to it's children's paths.
     var childrenMap: [String: [String]] = [:]
+    /// Cloud-only folders whose contents are being fetched in the background.
+    var foldersLoadingInBackground = Set<String>()
     var fsEventStream: DirectoryEventStream?
     var observers: NSHashTable<AnyObject> = .weakObjects()
 
@@ -74,7 +76,11 @@ final class CEWorkspaceFileManager {
 
         self.loadChildrenForFile(self.workspaceItem)
 
-        fsEventStream = DirectoryEventStream(directory: self.folderUrl.path) { [weak self] events in
+        // Changes are batched for half a second, so bursts arrive as a few batches instead of many.
+        fsEventStream = DirectoryEventStream(
+            directory: self.folderUrl.path,
+            debounceDuration: 0.5
+        ) { [weak self] events in
             self?.fileSystemEventReceived(events: events)
         }
 
@@ -143,6 +149,11 @@ final class CEWorkspaceFileManager {
     func childrenOfFile(_ file: CEWorkspaceFile) -> [CEWorkspaceFile]? {
         if file.isFolder {
             if childrenMap[file.id] == nil {
+                if file.resolvedURL.isCloudOnly {
+                    // Listing it would wait for iCloud on the main thread; show it empty until it's fetched.
+                    loadChildrenInBackground(file)
+                    return []
+                }
                 // Load the children
                 loadChildrenForFile(file)
             }
@@ -170,8 +181,57 @@ final class CEWorkspaceFileManager {
             addedChildrenUrls.append(newFileItem.id)
         }
         childrenMap[file.id] = addedChildrenUrls
-        Task {
-            await sourceControlManager?.refreshAllChangedFiles()
+        // Show the git status that's already known for the new items, instead of running git again.
+        Task { @MainActor [weak self] in
+            self?.sourceControlManager?.refreshStatusInFileManager()
+        }
+    }
+
+    /// Forgets the items inside a folder, which are listed again the next time the folder is expanded. Keeps a
+    /// workspace with many folders from holding every folder it ever showed.
+    ///
+    /// - Parameter kept: Paths that must stay loaded, such as open or selected files.
+    /// - Returns: `false`, changing nothing, if the folder is the workspace root, isn't loaded, or contains one of
+    ///   the `kept` paths or a file with an open document.
+    @discardableResult
+    func unloadChildren(of folder: CEWorkspaceFile, keeping kept: Set<String>) -> Bool {
+        guard folder.id != workspaceItem.id, let children = childrenMap[folder.id] else {
+            return false
+        }
+
+        var descendants: [String] = []
+        var pending = children
+        while let id = pending.popLast() {
+            descendants.append(id)
+            pending.append(contentsOf: childrenMap[id] ?? [])
+        }
+        guard !descendants.contains(where: { kept.contains($0) || flattenedFileItems[$0]?.fileDocument != nil }) else {
+            return false
+        }
+
+        for id in descendants {
+            childrenMap[id] = nil
+            flattenedFileItems[id] = nil
+        }
+        childrenMap[folder.id] = nil
+        return true
+    }
+
+    /// Fetches a cloud-only folder's contents off the main thread, then loads its children and refreshes it.
+    private func loadChildrenInBackground(_ file: CEWorkspaceFile) {
+        guard foldersLoadingInBackground.insert(file.id).inserted else { return }
+        let url = file.resolvedURL
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            // Listing makes iCloud fetch the folder's contents; the wait happens here instead of on the main thread.
+            _ = try? FileManager.default.contentsOfDirectory(atPath: url.path)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.foldersLoadingInBackground.remove(file.id)
+                // If the folder still isn't local (offline, for example), leave it unloaded so expanding it retries.
+                guard self.childrenMap[file.id] == nil, !url.isCloudOnly else { return }
+                self.loadChildrenForFile(file)
+                self.notifyObservers(updatedItems: [file])
+            }
         }
     }
 

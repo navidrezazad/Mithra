@@ -28,6 +28,10 @@ struct TerminalSettingsView: View {
             Section {
                 cursorStyle
                 cursorBlink
+                scrollbackSelector
+            }
+            Section {
+                backgroundAlertsToggle
             }
             Section {
                 injectionOptions
@@ -63,6 +67,27 @@ private extension TerminalSettingsView {
 
     private var cursorBlink: some View {
         Toggle("Blink Cursor", isOn: $settings.cursorBlink)
+    }
+
+    private var backgroundAlertsToggle: some View {
+        Toggle(isOn: $settings.alertsForBackgroundTerminals) {
+            Text("Alert when a background terminal needs attention")
+            Text(
+                "When a command that ran for 10 seconds or more finishes, or a program rings the bell or sends a "
+                    + "notification, in a terminal you aren't looking at: its tab gets a dot, and you get a "
+                    + "notification."
+            )
+        }
+    }
+
+    private var scrollbackSelector: some View {
+        Picker("Scrollback", selection: $settings.scrollbackLines) {
+            ForEach(SettingsData.TerminalSettings.scrollbackLineOptions, id: \.self) { lines in
+                Text("\(lines.formatted()) lines")
+                    .tag(lines)
+            }
+        }
+        .help("Lines of output each terminal keeps. Applies to new terminals; fewer lines use less memory.")
     }
 
     private var optionAsMetaToggle: some View {

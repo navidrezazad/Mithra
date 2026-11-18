@@ -24,18 +24,30 @@ struct EditorAreaFileView: View {
 
     @ViewBuilder var editorAreaFileView: some View {
         if let utType = codeFile.utType, utType.conforms(to: .text) {
-            if editorInstance.presentation == .markdownPreview {
+            // The preview applies the tab bar and status bar insets itself, like the source editor, so its
+            // content scrolls under the bars.
+            switch editorInstance.presentation {
+            case .markdownPreview:
                 MarkdownPreviewView(
+                    codeFile: codeFile,
+                    editorInstance: editorInstance,
+                    isActive: editor.selectedTab == editorInstance
+                )
+            case .split:
+                MarkdownSplitView(
+                    editorInstance: editorInstance,
                     codeFile: codeFile,
                     isActive: editor.selectedTab == editorInstance
                 )
-                .padding(.top, edgeInsets.top - 1.74)
-                .padding(.bottom, StatusBarView.height + 1.26)
-            } else {
-                CodeFileView(
-                    editorInstance: editorInstance,
-                    codeFile: codeFile
-                )
+            case .source:
+                if editorInstance.file.url.isMarkdownDocument {
+                    MarkdownSourceEditorView(editorInstance: editorInstance, codeFile: codeFile)
+                } else {
+                    CodeFileView(
+                        editorInstance: editorInstance,
+                        codeFile: codeFile
+                    )
+                }
             }
         } else {
             NonTextFileView(fileDocument: codeFile)

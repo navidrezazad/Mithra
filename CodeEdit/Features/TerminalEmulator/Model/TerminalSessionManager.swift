@@ -758,6 +758,19 @@ final class TerminalSessionManager {
         )
 
         view.sessionDelegate = session
+        view.activityHandler = { [weak session, weak view] activity in
+            TerminalActivityMonitor.shared.record(
+                activity,
+                in: id,
+                title: session?.title ?? title,
+                isVisible: view?.isVisibleToUser ?? false
+            )
+        }
+        view.openFileHandler = { url, line in
+            MainActor.assumeIsolated {
+                TerminalFileOpener.open(url, line: line, fromTerminal: id)
+            }
+        }
         view.startProcess(workspaceURL: currentDirectory, shell: resolvedShell)
         sessions[id] = session
         if registeredSessions[id] == nil {
@@ -851,6 +864,8 @@ final class TerminalSessionManager {
     func removeSession(_ id: UUID) {
         let didExist = sessions[id] != nil || registeredSessions[id] != nil
         sessions[id]?.view.sessionDelegate = nil
+        sessions[id]?.view.activityHandler = nil
+        TerminalActivityMonitor.shared.forget(id)
         sessions[id] = nil
         registeredSessions[id] = nil
         registeredSessionOrder.removeAll { $0 == id }
@@ -858,6 +873,15 @@ final class TerminalSessionManager {
         if didExist {
             notifySessionDescriptorsDidChange()
         }
+    }
+
+    /// The output of the last command that finished in a terminal (needs shell integration).
+    func lastCommandOutput(of id: UUID) -> String? {
+        sessions[id]?.view.outputCapture.lastOutput
+    }
+
+    func copyLastCommandOutput(of id: UUID) {
+        sessions[id]?.view.copyLastOutput(nil)
     }
 
     func terminateAndRemoveSession(_ id: UUID, signal: Int32 = SIGHUP) {

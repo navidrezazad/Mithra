@@ -44,6 +44,7 @@ extension SettingsData {
                 "Show “Open With CodeEdit“ option in Finder",
                 "'codeedit' Shell command",
                 "Dialog Warnings",
+                "iPhone Remote Access",
                 "Check for updates",
                 "Automatically check for app updates",
                 "Include pre-release versions"
@@ -95,6 +96,10 @@ extension SettingsData {
 
         /// Auto save behavior toggle
         var isAutoSaveOn: Bool = true
+
+        /// Whether the iPhone remote bridge accepts connections. Off by default: while it's off, the app opens no
+        /// network port and doesn't announce this Mac on the network.
+        var isRemoteAccessEnabled: Bool = false
 
         /// Default initializer
         init() {}
@@ -175,6 +180,10 @@ extension SettingsData {
                 Bool.self,
                 forKey: .isAutoSaveOn
             ) ?? true
+            self.isRemoteAccessEnabled = try container.decodeIfPresent(
+                Bool.self,
+                forKey: .isRemoteAccessEnabled
+            ) ?? false
         }
         // swiftlint:enable function_body_length
     }

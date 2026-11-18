@@ -17,6 +17,14 @@ class EditorInstance: ObservableObject, Hashable, Identifiable {
     enum Presentation: String, Codable {
         case source
         case markdownPreview
+        /// Markdown source and its live preview side by side.
+        case split
+
+        /// How a file opens by default: Markdown files open in the rendered preview.
+        /// The source, or both side by side, is a menu command (or double-click) away.
+        static func defaultPresentation(for url: URL) -> Presentation {
+            url.isMarkdownDocument ? .markdownPreview : .source
+        }
     }
 
     /// The file presented in this editor instance.
@@ -31,7 +39,7 @@ class EditorInstance: ObservableObject, Hashable, Identifiable {
 
     var title: String {
         switch presentation {
-        case .source:
+        case .source, .split:
             file.name
         case .markdownPreview:
             "\(file.name) Preview"
@@ -49,6 +57,12 @@ class EditorInstance: ObservableObject, Hashable, Identifiable {
     var replaceTextSubject: PassthroughSubject<String?, Never>
 
     var rangeTranslator: RangeTranslator = RangeTranslator()
+
+    /// Markdown editing features for the source editor (pasting and dropping images).
+    lazy var markdownEditing = MarkdownEditingCoordinator(editorInstance: self)
+
+    /// Publishes zero-based lines that should be revealed, so previews can scroll to them.
+    let revealLineSubject = PassthroughSubject<Int, Never>()
 
     private var cancellables: Set<AnyCancellable> = []
 
@@ -93,6 +107,17 @@ class EditorInstance: ObservableObject, Hashable, Identifiable {
 
         listenToFindText(workspace: workspace)
         listenToReplaceText(workspace: workspace)
+    }
+
+    /// A line a Markdown preview should scroll to once it has rendered, for a preview that doesn't exist yet when
+    /// ``revealLine(_:)`` is called (a note just opened from a link to one of its headings, for example).
+    var pendingPreviewLine: Int?
+
+    /// Moves the cursor to a zero-based line and scrolls it to the top of the editor and of any preview.
+    func revealLine(_ line: Int) {
+        pendingPreviewLine = line
+        rangeTranslator.revealLine(line)
+        revealLineSubject.send(line)
     }
 
     // MARK: - Find/Replace Listeners
@@ -154,6 +179,9 @@ class EditorInstance: ObservableObject, Hashable, Identifiable {
     class RangeTranslator: TextViewCoordinator {
         private weak var textViewController: TextViewController?
 
+        /// A zero-based line to reveal as soon as the editor appears.
+        var pendingRevealLine: Int?
+
         init() { }
 
         func prepareCoordinator(controller: TextViewController) {
@@ -164,6 +192,53 @@ class EditorInstance: ObservableObject, Hashable, Identifiable {
             if controller.isEditable && controller.isSelectable {
                 controller.view.window?.makeFirstResponder(controller.textView)
             }
+            if let line = pendingRevealLine {
+                pendingRevealLine = nil
+                DispatchQueue.main.async { [weak self] in
+                    self?.revealLine(line)
+                }
+            }
+        }
+
+        /// The zero-based source line at the top of the visible area, with the fraction of that line scrolled
+        /// past. Returns `nil` if the editor isn't on screen.
+        func topVisibleLine() -> Double? {
+            guard let controller = textViewController,
+                  let textView = controller.textView,
+                  let scrollView = controller.scrollView else {
+                return nil
+            }
+            let visibleTop = scrollView.contentView.bounds.origin.y + scrollView.contentInsets.top
+            guard visibleTop > 1 else { return 0 }
+            guard let position = textView.layoutManager.textLineForPosition(visibleTop) else { return nil }
+            let fraction = position.height > 0 ? (visibleTop - position.yPos) / position.height : 0
+            return Double(position.index) + Double(min(max(fraction, 0), 1))
+        }
+
+        /// Moves the cursor to the start of a zero-based line and scrolls that line to the top of the editor.
+        func revealLine(_ line: Int) {
+            guard let controller = textViewController,
+                  let textView = controller.textView,
+                  let scrollView = controller.scrollView,
+                  let layoutManager = textView.layoutManager else {
+                return
+            }
+            let lineCount = layoutManager.lineCount
+            guard lineCount > 0,
+                  let position = layoutManager.textLineForIndex(min(max(line, 0), lineCount - 1)) else {
+                return
+            }
+
+            controller.setCursorPositions(
+                [CursorPosition(range: NSRange(location: position.range.location, length: 0))],
+                scrollToVisible: false
+            )
+            let origin = NSPoint(
+                x: scrollView.contentView.bounds.origin.x,
+                y: max(position.yPos - 8, 0) - scrollView.contentInsets.top
+            )
+            scrollView.contentView.scroll(to: origin)
+            scrollView.reflectScrolledClipView(scrollView.contentView)
         }
 
         func destroy() {

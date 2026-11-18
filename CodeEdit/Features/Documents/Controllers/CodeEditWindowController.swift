@@ -28,6 +28,7 @@ final class CodeEditWindowController: NSWindowController, NSToolbarDelegate, Obs
     var workspaceSettingsWindow: NSWindow?
     var quickOpenPanel: SearchPanel?
     var commandPalettePanel: SearchPanel?
+    var projectPickerPanel: SearchPanel?
     var navigatorSidebarViewModel: NavigatorAreaViewModel?
 
     internal var cancellables = [AnyCancellable]()

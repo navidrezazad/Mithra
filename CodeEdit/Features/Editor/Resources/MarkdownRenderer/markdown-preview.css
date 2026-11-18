@@ -1,0 +1,315 @@
+/*
+ * markdown-preview.css
+ * CodeEditMD
+ *
+ * Styles for the Markdown preview. Shared by the live preview and by exported HTML.
+ */
+
+:root {
+  color-scheme: light dark;
+  --inset-top: 0px;
+  --inset-bottom: 0px;
+  --background: #ffffff;
+  --foreground: #1f2328;
+  --muted: #6e7781;
+  --border: #d0d7de;
+  --code-background: #f6f8fa;
+  --blockquote-border: #d0d7de;
+  --link: #0969da;
+  --hl-keyword: #cf222e;
+  --hl-string: #0a3069;
+  --hl-comment: #6e7781;
+  --hl-number: #0550ae;
+  --hl-type: #953800;
+  --hl-function: #8250df;
+  --hl-attr: #0550ae;
+  --hl-tag: #116329;
+  --hl-meta: #8250df;
+  --hl-variable: #953800;
+  --hl-addition: #116329;
+  --hl-addition-background: #dafbe1;
+  --hl-deletion: #82071e;
+  --hl-deletion-background: #ffebe9;
+}
+
+:root[data-color-scheme="dark"] {
+  --background: #1e1e1e;
+  --foreground: #d4d4d4;
+  --muted: #8b949e;
+  --border: #30363d;
+  --code-background: #2d2d2d;
+  --blockquote-border: #3d444d;
+  --link: #58a6ff;
+  --hl-keyword: #ff7b72;
+  --hl-string: #a5d6ff;
+  --hl-comment: #8b949e;
+  --hl-number: #79c0ff;
+  --hl-type: #ffa657;
+  --hl-function: #d2a8ff;
+  --hl-attr: #79c0ff;
+  --hl-tag: #7ee787;
+  --hl-meta: #d2a8ff;
+  --hl-variable: #ffa657;
+  --hl-addition: #aff5b4;
+  --hl-addition-background: rgba(46, 160, 67, 0.15);
+  --hl-deletion: #ffdcd7;
+  --hl-deletion-background: rgba(248, 81, 73, 0.15);
+}
+
+html, body {
+  min-height: 100%;
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font: -apple-system-body;
+}
+
+body {
+  overflow-wrap: break-word;
+}
+
+.markdown-body {
+  box-sizing: border-box;
+  max-width: 960px;
+  min-width: 200px;
+  margin: 0 auto;
+  padding: calc(24px + var(--inset-top)) 24px calc(24px + var(--inset-bottom));
+  line-height: 1.55;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  margin: 24px 0 16px;
+  line-height: 1.25;
+}
+
+h1, h2 {
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--border);
+}
+
+p, blockquote, ul, ol, dl, table, pre, details {
+  margin-top: 0;
+  margin-bottom: 16px;
+}
+
+a {
+  color: var(--link);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+blockquote {
+  padding: 0 1em;
+  color: var(--muted);
+  border-left: 0.25em solid var(--blockquote-border);
+}
+
+code {
+  padding: 0.2em 0.4em;
+  border-radius: 4px;
+  background: var(--code-background);
+  font: 85% ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, monospace;
+}
+
+pre {
+  overflow: auto;
+  padding: 16px;
+  border-radius: 6px;
+  background: var(--code-background);
+}
+
+pre code {
+  padding: 0;
+  background: transparent;
+  font-size: 100%;
+}
+
+table {
+  border-spacing: 0;
+  border-collapse: collapse;
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow: auto;
+}
+
+th, td {
+  padding: 6px 13px;
+  border: 1px solid var(--border);
+}
+
+tr:nth-child(2n) {
+  background: color-mix(in srgb, var(--code-background) 70%, transparent);
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+hr {
+  height: 0.25em;
+  margin: 24px 0;
+  padding: 0;
+  border: 0;
+  background: var(--border);
+}
+
+input[type="checkbox"] {
+  margin: 0 0.35em 0.2em 0;
+  vertical-align: middle;
+}
+
+li:has(> input[type="checkbox"]) {
+  list-style: none;
+}
+
+.blocked-remote-resource {
+  display: block;
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  color: var(--muted);
+  background: var(--code-background);
+  font: 12px ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, monospace;
+}
+
+.math-block {
+  display: block;
+  margin: 0 0 16px;
+}
+
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 0;
+}
+
+.math-pending {
+  color: var(--muted);
+  font: 85% ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+}
+
+.renderer-status {
+  box-sizing: border-box;
+  margin: calc(16px + var(--inset-top)) 24px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--muted);
+  background: var(--code-background);
+  font: 12px ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, monospace;
+}
+
+/* Code highlighting (markdown-highlight.js) */
+.hl-keyword { color: var(--hl-keyword); }
+.hl-string { color: var(--hl-string); }
+.hl-comment { color: var(--hl-comment); font-style: italic; }
+.hl-number, .hl-literal, .hl-builtin { color: var(--hl-number); }
+.hl-type { color: var(--hl-type); }
+.hl-function { color: var(--hl-function); }
+.hl-attr { color: var(--hl-attr); }
+.hl-tag { color: var(--hl-tag); }
+.hl-meta { color: var(--hl-meta); }
+.hl-variable { color: var(--hl-variable); }
+.hl-addition { color: var(--hl-addition); background: var(--hl-addition-background); }
+.hl-deletion { color: var(--hl-deletion); background: var(--hl-deletion-background); }
+
+@media print {
+  :root, :root[data-color-scheme="dark"] {
+    color-scheme: light;
+    --inset-top: 0px;
+    --inset-bottom: 0px;
+    --background: #ffffff;
+    --foreground: #1f2328;
+    --muted: #57606a;
+    --border: #d0d7de;
+    --code-background: #f6f8fa;
+    --blockquote-border: #d0d7de;
+    --link: #0969da;
+    --hl-keyword: #cf222e;
+    --hl-string: #0a3069;
+    --hl-comment: #6e7781;
+    --hl-number: #0550ae;
+    --hl-type: #953800;
+    --hl-function: #8250df;
+    --hl-attr: #0550ae;
+    --hl-tag: #116329;
+    --hl-meta: #8250df;
+    --hl-variable: #953800;
+    --hl-addition: #116329;
+    --hl-addition-background: #dafbe1;
+    --hl-deletion: #82071e;
+    --hl-deletion-background: #ffebe9;
+  }
+
+  .markdown-body {
+    max-width: none;
+    padding: 0;
+  }
+
+  pre, blockquote, table, img, .math-block, .katex-display {
+    break-inside: avoid;
+  }
+
+  pre {
+    white-space: pre-wrap;
+  }
+
+  pre, code, tr, blockquote, .hl-addition, .hl-deletion {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    break-after: avoid;
+  }
+
+  .renderer-status {
+    display: none;
+  }
+}
+
+/* Copy buttons on code blocks, and task boxes that can be ticked. */
+.markdown-body pre {
+  position: relative;
+}
+
+.code-copy {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+  color: var(--muted);
+  font: 11px -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+pre:hover > .code-copy,
+.code-copy:focus-visible {
+  opacity: 1;
+}
+
+.code-copy:hover {
+  color: var(--foreground);
+}
+
+input.task-toggle {
+  cursor: pointer;
+}
+
+@media print {
+  .code-copy {
+    display: none !important;
+  }
+}

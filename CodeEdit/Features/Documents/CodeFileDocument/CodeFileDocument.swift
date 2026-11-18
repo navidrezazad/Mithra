@@ -35,6 +35,18 @@ final class CodeFileDocument: NSDocument, ObservableObject {
     /// Sent when the document is closed. The document's `fileURL` will be sent in the notification's object.
     static let didCloseNotification = Notification.Name(rawValue: "CodeFileDocument.didClose")
 
+    /// Posted when another app changed the file and the document reloaded it (see ``contentBeforeExternalChange``).
+    static let didChangeOnDiskNotification = Notification.Name(rawValue: "CodeFileDocument.didChangeOnDisk")
+
+    /// Versions larger than this aren't kept for "Show Changes".
+    static let maximumComparedLength = 5 * 1024 * 1024
+
+    /// The text from before another app last changed the file, for "Show Changes". One version is kept, and only
+    /// while the document is open.
+    var contentBeforeExternalChange: String?
+    /// When that change was noticed.
+    var externalChangeDate: Date?
+
     /// The text content of the document, stored as a text storage
     ///
     /// This is intentionally not a `@Published` variable. If it were published, SwiftUI would do a string
@@ -264,7 +276,9 @@ final class CodeFileDocument: NSDocument, ObservableObject {
                     // We can't use `.asyncAndWait` on Ventura as it seems the symbol is missing on that platform.
                     // Could be just for x86 machines.
                     DispatchQueue.main.sync {
+                        let previous = self.content?.string
                         try? self.read(from: fileURL, ofType: fileType)
+                        self.noteExternalChange(from: previous)
                     }
                 }
                 return
@@ -272,6 +286,19 @@ final class CodeFileDocument: NSDocument, ObservableObject {
         }
 
         super.presentedItemDidChange()
+    }
+
+    /// Keeps the text from before a change another app made, so the change can be shown.
+    private func noteExternalChange(from previous: String?) {
+        guard let previous, let current = content?.string, previous != current else { return }
+        if (previous as NSString).length <= Self.maximumComparedLength {
+            contentBeforeExternalChange = previous
+            externalChangeDate = Date()
+        } else {
+            contentBeforeExternalChange = nil
+            externalChangeDate = nil
+        }
+        NotificationCenter.default.post(name: Self.didChangeOnDiskNotification, object: self)
     }
 
     /// Helper to find the last modified date of the represented file item.

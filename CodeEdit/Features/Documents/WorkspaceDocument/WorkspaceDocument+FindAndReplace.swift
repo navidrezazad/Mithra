@@ -11,47 +11,37 @@ import AppKit
 extension WorkspaceDocument.SearchState {
     /// Performs a search and replace operation in a collection of files based on the provided query.
     ///
+    /// Walks the same files as a search (see ``WorkspaceSearchFiles``) and only rewrites files that contain a
+    /// match, so unrelated files keep their modification dates.
+    ///
     /// - Parameters:
     ///   - query: The search query to look for in the files.
     ///   - replacingTerm: The term to replace the matched query with.
-    ///
-    /// - Important: This function relies on an indexer and assumes that it has been previously set.
-    /// If the indexer is not available, the function will return early.
-    /// Also make sure to flush any pending changes to the index before calling this function.
     func findAndReplace(query: String, replacingTerm: String) async throws {
         await setStatus(.replacing)
-        let searchQuery = getSearchTerm(query)
-        guard let indexer = indexer else { return }
+        guard let root = workspace.fileURL,
+              let regex = try? NSRegularExpression(
+                pattern: getRegexPattern(query),
+                options: caseSensitive ? [] : .caseInsensitive
+              ) else {
+            await setStatus(.failed(errorMessage: "Invalid regular expression."))
+            return
+        }
 
         var errorCount: Int = 0, updatedFilesCount: Int = 0
-        let asyncController = SearchIndexer.AsyncManager(index: indexer)
+        // Replacing covers the same folders as searching, reading every file in them rather than using the index.
+        let scope = await filesInSearchScope(
+            root: root,
+            ignorePatterns: Settings[\.search].ignoreGlobPatterns.map(\.value)
+        )
 
-        let searchStream = await asyncController.search(query: searchQuery, 20)
-
-        for try await result in searchStream {
-            await withTaskGroup(of: Bool.self) { taskGroup in
-                for file in result.results {
-                    taskGroup.addTask {
-                        do {
-                            try await self.replaceOccurrencesInFile(
-                                fileURL: file.url,
-                                query: query,
-                                replacingTerm: replacingTerm
-                            )
-                            return true
-                        } catch {
-                            // TODO: Write log; issue number: #0000
-                            return false
-                        }
-                    }
-                }
-
-                for await taskGroupResults in taskGroup {
-                    if taskGroupResults {
-                        updatedFilesCount += 1
-                    } else {
-                        errorCount += 1
-                    }
+        for files in scope {
+            for fileURL in files where Self.fileContainsMatch(fileURL, regex: regex) {
+                do {
+                    try await replaceOccurrencesInFile(fileURL: fileURL, query: query, replacingTerm: replacingTerm)
+                    updatedFilesCount += 1
+                } catch {
+                    errorCount += 1
                 }
             }
         }
@@ -80,6 +70,16 @@ extension WorkspaceDocument.SearchState {
             // Each files updated successfully
             await setStatus(.replaced(updatedFiles: updatedFilesCount))
         }
+    }
+
+    /// Whether a UTF-8 text file contains at least one match.
+    private static func fileContainsMatch(_ url: URL, regex: NSRegularExpression) -> Bool {
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+              !WorkspaceSearchFiles.looksBinary(data),
+              let content = String(data: data, encoding: .utf8) else {
+            return false
+        }
+        return regex.firstMatch(in: content, range: NSRange(location: 0, length: content.utf16.count)) != nil
     }
 
     /// Replaces occurrences of a specified query with a given replacement term in the content of a file.

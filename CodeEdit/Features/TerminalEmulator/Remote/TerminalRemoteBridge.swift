@@ -7,6 +7,7 @@
 
 // swiftlint:disable file_length type_body_length line_length
 
+import Combine
 import Foundation
 import Network
 import OSLog
@@ -41,6 +42,13 @@ final class TerminalRemoteBridge {
     private var publicIPAddress: String?
     private var publicIPAddressFetchInFlight = false
     private var publicIPAddressCompletionHandlers: [(String?) -> Void] = []
+    /// Wrong passcodes in a row, from any client. From the `maximumFailedAuthentications`th on, each wrong passcode
+    /// locks sign-in for twice as long as the last (one minute, then two, up to an hour), so the passcode can't be
+    /// found by trying them all.
+    private var failedAuthentications = 0
+    private var authenticationLockedUntil: Date?
+    private static let maximumFailedAuthentications = 5
+    private var settingsObserver: AnyCancellable?
     private lazy var sessionDescriptorsObserver = NotificationCenter.default.addObserver(
         forName: .terminalSessionDescriptorsDidChange,
         object: nil,
@@ -79,44 +87,81 @@ final class TerminalRemoteBridge {
         return passcode
     }
 
+    /// Runs the bridge while Settings › General › "iPhone Remote Access" is on, and stops it when it's turned off.
+    /// While it's off, no network port is open and this Mac isn't announced on the network.
+    func followSettings() {
+        settingsObserver = Settings.shared.$preferences
+            .map(\.general.isRemoteAccessEnabled)
+            .removeDuplicates()
+            .sink { [weak self] isEnabled in
+                if isEnabled {
+                    self?.start()
+                } else {
+                    self?.stop()
+                }
+            }
+    }
+
     func start() {
         _ = sessionDescriptorsObserver
         queue.async {
             guard self.listener == nil else {
                 return
             }
+            self.startListener(on: Self.preferredPort)
+        }
+    }
 
-            do {
-                let listener: NWListener
-                do {
-                    listener = try NWListener(using: .tcp, on: Self.preferredPort)
-                } catch {
-                    listener = try NWListener(using: .tcp)
+    /// Listens on `port`, or on any free port when it's `nil`. The phone finds the bridge through Bonjour, so another
+    /// port works when the preferred one is taken (by a second copy of the app, for example).
+    private func startListener(on port: NWEndpoint.Port?) {
+        do {
+            let listener = try port.map { try NWListener(using: .tcp, on: $0) } ?? NWListener(using: .tcp)
+            listener.service = NWListener.Service(
+                name: Host.current().localizedName ?? "CodeEditV2",
+                type: TerminalRemoteProtocol.serviceType
+            )
+            listener.newConnectionHandler = { [weak self] connection in
+                self?.accept(connection)
+            }
+            listener.stateUpdateHandler = { [weak self, weak listener] state in
+                // A listener that was replaced or stopped may still report its last states.
+                guard let self, let listener, listener === self.listener else {
+                    return
                 }
-                listener.service = NWListener.Service(
-                    name: Host.current().localizedName ?? "CodeEditV2",
-                    type: TerminalRemoteProtocol.serviceType
-                )
-                listener.newConnectionHandler = { [weak self] connection in
-                    self?.accept(connection)
-                }
-                listener.stateUpdateHandler = { [weak self] state in
-                    self?.handleListenerState(state)
-                }
-                listener.start(queue: self.queue)
-                self.listener = listener
-            } catch {
-                self.logger.error("Failed to start terminal remote bridge: \(error.localizedDescription)")
+                self.handleListenerState(state, onPreferredPort: port != nil)
+            }
+            self.listener = listener
+            listener.start(queue: queue)
+        } catch {
+            if port != nil {
+                startListener(on: nil)
+            } else {
+                logger.error("Failed to start terminal remote bridge: \(error.localizedDescription)")
             }
         }
     }
 
     func stop() {
         queue.async {
+            let wasListening = self.listeningPort != 0
             self.clients.values.forEach { $0.cancel() }
             self.clients.removeAll()
             self.listener?.cancel()
             self.listener = nil
+            self.listeningPort = 0
+            // Another copy of the app may have written the endpoint file, so only the copy that listened removes it.
+            if wasListening {
+                try? FileManager.default.removeItem(at: self.endpointFileURL)
+            }
+            self.notifyStateChange()
+        }
+    }
+
+    /// Lets Settings update the pairing QR when the bridge starts or stops listening.
+    private func notifyStateChange() {
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: .terminalRemoteBridgeStateDidChange, object: nil)
         }
     }
 
@@ -131,19 +176,24 @@ final class TerminalRemoteBridge {
         clients[id] = nil
     }
 
-    private func handleListenerState(_ state: NWListener.State) {
+    private func handleListenerState(_ state: NWListener.State, onPreferredPort: Bool) {
         switch state {
         case .ready:
             let port = listener?.port?.rawValue ?? 0
             listeningPort = port
             writeEndpointFile()
-            refreshPublicIPAddressIfNeeded { [weak self] _ in
-                self?.writeEndpointFile()
-            }
+            notifyStateChange()
             logger.info(
                 "Terminal remote bridge listening on port \(port, privacy: .public)."
             )
         case .failed(let error):
+            if onPreferredPort, case .posix(.EADDRINUSE) = error {
+                logger.info("Port \(Self.preferredPort.rawValue) is in use, so the remote bridge listens on another port.")
+                listener?.cancel()
+                listener = nil
+                startListener(on: nil)
+                return
+            }
             logger.error("Terminal remote bridge failed: \(error.localizedDescription)")
             stop()
         case .cancelled:
@@ -183,14 +233,51 @@ final class TerminalRemoteBridge {
     }
 
     private func authenticate(_ message: TerminalRemoteProtocol.ClientMessage, from client: Client) {
-        guard message.token == Self.currentPasscode() else {
+        if let lockedUntil = authenticationLockedUntil, lockedUntil > Date() {
+            let minutes = max(1, Int((lockedUntil.timeIntervalSinceNow / 60).rounded(.up)))
+            client.sendError("Too many wrong passcodes. Try again in \(minutes) minute\(minutes == 1 ? "" : "s").")
+            return
+        }
+        guard Self.passcodeMatches(message.token) else {
+            failedAuthentications += 1
+            let lockouts = failedAuthentications - Self.maximumFailedAuthentications
+            if lockouts >= 0 {
+                authenticationLockedUntil = Date().addingTimeInterval(min(60 * pow(2, Double(lockouts)), 60 * 60))
+                logger.warning("Remote sign-in locked after \(self.failedAuthentications) wrong passcodes in a row")
+            }
             client.sendError("Invalid passcode.")
             return
         }
 
+        failedAuthentications = 0
+        authenticationLockedUntil = nil
         client.isAuthenticated = true
         client.send(.init(type: .authenticated, authenticated: true))
         client.sendSessions()
+
+        // The public address lets the phone connect from outside this network. It's only looked up once a phone
+        // has signed in: never at launch, and never for a client that hasn't.
+        refreshPublicIPAddressIfNeeded { [weak self, weak client] address in
+            guard address != nil, let self, let client else {
+                return
+            }
+            client.send(self.helloMessage(authenticated: true))
+            self.writeEndpointFile()
+        }
+    }
+
+    /// Compares in constant time, so how long a reply takes doesn't reveal how much of a guess was right.
+    private static func passcodeMatches(_ candidate: String?) -> Bool {
+        guard let candidate else {
+            return false
+        }
+        let given = Array(candidate.utf8)
+        let expected = Array(currentPasscode().utf8)
+        var difference: UInt8 = given.count == expected.count ? 0 : 1
+        for index in 0..<max(given.count, expected.count) {
+            difference |= (index < given.count ? given[index] : 0) ^ (index < expected.count ? expected[index] : 0)
+        }
+        return difference == 0
     }
 
     private func listSessions(for client: Client) {
@@ -319,12 +406,14 @@ final class TerminalRemoteBridge {
         client.rewriteMarkdownStream(streamID: message.streamID, prompt: prompt)
     }
 
-    private func helloMessage() -> TerminalRemoteProtocol.ServerMessage {
+    private func helloMessage(authenticated: Bool = false) -> TerminalRemoteProtocol.ServerMessage {
         .init(
             type: .hello,
             version: TerminalRemoteProtocol.version,
-            authenticated: false,
-            message: "Authenticate with the Mac passcode before listing or attaching to terminals.",
+            authenticated: authenticated,
+            message: authenticated
+                ? "Authenticated"
+                : "Authenticate with the Mac passcode before listing or attaching to terminals.",
             port: listener?.port?.rawValue,
             addresses: Self.localIPAddresses(),
             publicAddress: publicIPAddress,
@@ -1024,13 +1113,6 @@ private extension TerminalRemoteBridge {
                 case .ready:
                     if let message = self.bridge?.helloMessage() {
                         self.send(message)
-                    }
-                    self.bridge?.refreshPublicIPAddressIfNeeded { [weak self] address in
-                        guard address != nil, let message = self?.bridge?.helloMessage() else {
-                            return
-                        }
-
-                        self?.send(message)
                     }
                     self.receiveNext()
                 case .failed, .cancelled:
@@ -2689,4 +2771,9 @@ private extension TerminalRemoteBridge {
             }
         }
     }
+}
+
+extension Notification.Name {
+    /// Posted on the main thread when the remote bridge starts or stops listening.
+    static let terminalRemoteBridgeStateDidChange = Notification.Name("TerminalRemoteBridgeStateDidChange")
 }

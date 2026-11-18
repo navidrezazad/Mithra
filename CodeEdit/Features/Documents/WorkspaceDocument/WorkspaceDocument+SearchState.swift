@@ -5,6 +5,7 @@
 //  Created by Tom Ludwig on 16.01.24.
 //
 
+import Combine
 import Foundation
 
 extension WorkspaceDocument {
@@ -40,7 +41,26 @@ extension WorkspaceDocument {
         unowned var workspace: WorkspaceDocument
         var tempSearchResults = [SearchResultModel]()
         var caseSensitive: Bool = false
+        /// Only built when ``addProjectToIndex()`` is called. Searches read files directly
+        /// (see ``WorkspaceSearchFiles``), so opening a workspace no longer reads every file into memory.
         var indexer: SearchIndexer?
+        /// Incremented for each search, so a search that's still running stops when a newer one starts.
+        var searchGeneration = 0
+        /// Full-text index of the project folders that are expanded in the Project navigator.
+        let folderIndex = ExpandedFolderSearchIndex()
+        /// The top-level folders that are expanded in the Project navigator, in path order.
+        @Published var expandedProjectFolders: [URL] = []
+        /// Set by "Find in Folder…": searches cover only this folder until it's cleared.
+        @Published var searchFolder: URL?
+        /// Indexing progress of each folder that searches are limited to.
+        var folderIndexProgress: [URL: Double] = [:]
+        /// Orders updates to ``folderIndex``, whose tasks may otherwise run out of order.
+        var folderIndexRevision = 0
+        /// Expanded folders are only indexed once search is used: the Find navigator was opened or a search ran.
+        /// Until then, expanding folders (or restoring them at launch) costs nothing.
+        var isFolderIndexActive = false
+        /// Keeps the index in step with Settings › Search › "Only search expanded folders".
+        private var searchScopeObserver: AnyCancellable?
         var selectedMode: [SearchModeModel] = [
             .Find,
             .Text,
@@ -49,8 +69,32 @@ extension WorkspaceDocument {
 
         init(_ workspace: WorkspaceDocument) {
             self.workspace = workspace
-            self.indexer = SearchIndexer.Memory.create()
-            addProjectToIndex()
+            let folderIndex = folderIndex
+            Task {
+                await folderIndex.setProgressHandler { [weak self] folder, progress in
+                    Task { @MainActor in
+                        self?.folderIndexProgressDidChange(folder, progress)
+                    }
+                }
+            }
+            searchScopeObserver = Settings.shared.$preferences
+                .map(\.search.searchesOnlyExpandedFolders)
+                .removeDuplicates()
+                .dropFirst()
+                .sink { [weak self] _ in
+                    // `$preferences` publishes before the new value is stored, so update once it is.
+                    Task { @MainActor in
+                        self?.updateFolderIndex()
+                    }
+                }
+        }
+
+        deinit {
+            // Stops indexing for the closed workspace and frees the index.
+            let folderIndex = folderIndex
+            Task {
+                await folderIndex.close()
+            }
         }
 
         /// Represents the compare options to be used for find and replace.

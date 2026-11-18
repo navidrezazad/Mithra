@@ -39,13 +39,21 @@ struct EditorCommands: Commands {
 
             Menu("Markdown") {
                 Button("Show Source") {
-                    editor?.selectMarkdownPresentation(.source)
+                    editor?.setMarkdownPresentation(.source)
                 }
+                .keyboardShortcut("1", modifiers: [.control, .command])
                 .disabled(selectedMarkdownTab == nil || selectedMarkdownTab?.presentation == .source)
 
-                Button("Show Preview") {
-                    editor?.selectMarkdownPresentation(.markdownPreview)
+                Button("Show Source and Preview Side by Side") {
+                    editor?.setMarkdownPresentation(.split)
                 }
+                .keyboardShortcut("2", modifiers: [.control, .command])
+                .disabled(selectedMarkdownTab == nil || selectedMarkdownTab?.presentation == .split)
+
+                Button("Show Preview") {
+                    editor?.setMarkdownPresentation(.markdownPreview)
+                }
+                .keyboardShortcut("3", modifiers: [.control, .command])
                 .disabled(selectedMarkdownTab == nil || selectedMarkdownTab?.presentation == .markdownPreview)
 
                 Divider()
@@ -66,19 +74,76 @@ struct EditorCommands: Commands {
                     exportSelectedMarkdown()
                 }
                 .disabled(selectedMarkdownTab == nil)
+
+                Button("Export Preview as PDF...") {
+                    exportSelectedMarkdownAsPDF()
+                }
+                .disabled(selectedMarkdownTab == nil)
+
+                Button("Print Preview...") {
+                    printSelectedMarkdown()
+                }
+                .disabled(selectedMarkdownTab == nil)
+
+                Divider()
+
+                Button("Format Table") {
+                    editor?.selectedTab?.markdownEditing.formatTableAtCursor()
+                }
+                .disabled(selectedMarkdownTab == nil || selectedMarkdownTab?.presentation == .markdownPreview)
             }
+
+            Divider()
+
+            Button("Send Selection to Terminal") {
+                if let tab = editor?.selectedTab, let workspace = windowController?.workspace {
+                    AgentTerminalActions.sendSelection(of: tab, in: workspace)
+                }
+            }
+            .keyboardShortcut(.return, modifiers: [.option, .command])
+            .disabled(editor?.selectedTab == nil)
+            .help("Paste the selected code, with its file and lines, into the terminal for the agent in it.")
+
+            Button("Show Changes Made on Disk…") {
+                if let document = editor?.selectedTab?.file.fileDocument {
+                    DiskChangesWindow.show(for: document)
+                }
+            }
+            .disabled(editor?.selectedTab?.file.fileDocument?.contentBeforeExternalChange == nil)
         }
     }
 
-    private func exportSelectedMarkdown() {
+    private var selectedMarkdownText: String? {
         guard let tab = selectedMarkdownTab else {
+            return nil
+        }
+
+        return tab.file.fileDocument?.content?.string
+            ?? (try? String(contentsOf: tab.file.url, encoding: .utf8))
+            ?? ""
+    }
+
+    private func exportSelectedMarkdown() {
+        guard let tab = selectedMarkdownTab, let markdown = selectedMarkdownText else {
             return
         }
 
-        let markdown = tab.file.fileDocument?.content?.string
-            ?? (try? String(contentsOf: tab.file.url, encoding: .utf8))
-            ?? ""
-
         MarkdownPreviewExporter.exportHTML(markdown: markdown, sourceURL: tab.file.url)
+    }
+
+    private func exportSelectedMarkdownAsPDF() {
+        guard let tab = selectedMarkdownTab, let markdown = selectedMarkdownText else {
+            return
+        }
+
+        MarkdownPreviewExporter.exportPDF(markdown: markdown, sourceURL: tab.file.url, window: windowController?.window)
+    }
+
+    private func printSelectedMarkdown() {
+        guard let tab = selectedMarkdownTab, let markdown = selectedMarkdownText else {
+            return
+        }
+
+        MarkdownPreviewExporter.print(markdown: markdown, sourceURL: tab.file.url, window: windowController?.window)
     }
 }

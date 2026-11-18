@@ -10,8 +10,11 @@ import Foundation
 extension WorkspaceDocument.SearchState {
     /// Adds the contents of the current workspace URL to the search index.
     /// That means that the contents of the workspace will be indexed and searchable.
+    ///
+    /// - Note: The app no longer calls this when a workspace opens; searches read files directly.
+    ///   The index is created on first use.
     func addProjectToIndex() {
-        guard let indexer = indexer else { return }
+        guard let indexer = indexer ?? makeIndexer() else { return }
         guard let url = workspace.fileURL else { return }
 
         indexStatus = .indexing(progress: 0.0)
@@ -69,6 +72,11 @@ extension WorkspaceDocument.SearchState {
             ]
             NotificationCenter.default.post(name: .taskNotification, object: nil, userInfo: deleteInfo)
         }
+    }
+
+    private func makeIndexer() -> SearchIndexer? {
+        indexer = SearchIndexer.Memory.create()
+        return indexer
     }
 
     /// Retrieves an array of file URLs within the specified directory URL.

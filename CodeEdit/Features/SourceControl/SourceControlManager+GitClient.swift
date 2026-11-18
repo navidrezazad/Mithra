@@ -8,11 +8,41 @@
 import Foundation
 
 extension SourceControlManager {
-    /// Validate repository
+    /// Validate repository, and load its status if it is one.
     func validate() async throws {
         let isGitRepository = await gitClient.validate()
         await MainActor.run {
             self.isGitRepository = isGitRepository
+            if isGitRepository {
+                self.scheduleStatusRefresh()
+            } else {
+                self.changedFiles = []
+            }
+        }
+    }
+
+    /// Refreshes `git status` after files change. Bursts are coalesced: one refresh runs at a time, changes during a
+    /// run cause exactly one more, runs start at least half a second apart, and nothing runs outside a repository
+    /// (where `git status` could only fail). Must be called on the main thread.
+    func scheduleStatusRefresh() {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard isGitRepository else {
+            return
+        }
+        guard !isStatusRefreshRunning else {
+            isStatusRefreshPending = true
+            return
+        }
+
+        isStatusRefreshRunning = true
+        Task { @MainActor in
+            await self.refreshAllChangedFiles()
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            self.isStatusRefreshRunning = false
+            if self.isStatusRefreshPending {
+                self.isStatusRefreshPending = false
+                self.scheduleStatusRefresh()
+            }
         }
     }
 
@@ -130,7 +160,7 @@ extension SourceControlManager {
 
     /// Refresh git status for files in project navigator
     @MainActor
-    private func refreshStatusInFileManager() {
+    func refreshStatusInFileManager() {
         guard let fileManager = fileManager else {
             return
         }

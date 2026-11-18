@@ -76,8 +76,10 @@ extension WorkspaceDocument.SearchState {
 
     /// Searches the entire workspace for the given string, using the
     /// ``WorkspaceDocument/SearchState-swift.class/selectedMode`` modifiers
-    /// to modify the search if needed. This is done by filtering out files with SearchKit and then searching
-    /// within each file for the given string.
+    /// to modify the search if needed.
+    ///
+    /// Files are read one batch at a time straight from disk (see ``WorkspaceSearchFiles``), so no index is kept
+    /// in memory. Results are published while the search runs, and a newer search stops this one.
     ///
     /// This method will update
     /// ``WorkspaceDocument/SearchState-swift.class/searchResult``,
@@ -90,57 +92,152 @@ extension WorkspaceDocument.SearchState {
     func search(_ query: String) async {
         clearResults()
 
-        await MainActor.run {
+        let generation = await MainActor.run { () -> Int in
             self.searchQuery = query
             self.findNavigatorStatus = .searching
+            self.searchGeneration += 1
+            return self.searchGeneration
         }
 
-        let searchQuery = getSearchTerm(query)
-        let regexPattern = getRegexPattern(query)
-
-        guard let indexer = indexer else {
-            await setStatus(.failed(errorMessage: "No index found. Try rebuilding the index."))
+        guard let root = workspace.fileURL else {
+            await setStatus(.failed(errorMessage: "This workspace has no folder to search."))
+            return
+        }
+        let caseSensitive = caseSensitive
+        guard let regex = try? NSRegularExpression(
+            pattern: getRegexPattern(query),
+            options: caseSensitive ? [] : .caseInsensitive
+        ) else {
+            await setStatus(.failed(errorMessage: "Invalid regular expression."))
             return
         }
 
-        let asyncController = SearchIndexer.AsyncManager(index: indexer)
-        let evaluateResultGroup = DispatchGroup()
-        let evaluateSearchQueue = DispatchQueue(label: "app.codeedit.CodeEdit.EvaluateSearch")
+        let ignorePatterns = Settings[\.search].ignoreGlobPatterns.map(\.value)
+        let (limitToExpandedFolders, searchFolder) = await MainActor.run { () -> (Bool, URL?) in
+            self.isFolderIndexActive = true
+            self.updateFolderIndex()
+            return (self.searchesOnlyExpandedFolders, self.searchFolder)
+        }
 
-        let searchStream = await asyncController.search(query: searchQuery, 20)
-        for try await result in searchStream {
-            for file in result.results {
-                let fileURL = file.url
-                let fileScore = file.score
-                let capturedRegexPattern = regexPattern
+        let files: AnySequence<URL>
+        if let searchFolder {
+            files = AnySequence(await filesInSearchFolder(
+                searchFolder, query: query, caseSensitive: caseSensitive, ignorePatterns: ignorePatterns
+            ))
+        } else if limitToExpandedFolders {
+            files = AnySequence(await filesInExpandedFolders(
+                root: root, query: query, caseSensitive: caseSensitive, ignorePatterns: ignorePatterns
+            ))
+        } else {
+            files = AnySequence(WorkspaceSearchFiles(root: root, ignorePatterns: ignorePatterns))
+        }
+        guard let results = await searchFiles(files, regex: regex, generation: generation) else {
+            return
+        }
+        await MainActor.run { self.publish(results, finished: true) }
+    }
 
-                evaluateSearchQueue.async(group: evaluateResultGroup) {
-                    evaluateResultGroup.enter()
-                    Task { [weak self] in
-                        guard let self else {
-                            evaluateResultGroup.leave()
-                            return
-                        }
+    /// Searches the files a few at a time, publishing partial results as it goes.
+    /// - Returns: The results, or `nil` if a newer search started in the meantime.
+    private func searchFiles<Files: Sequence>(
+        _ files: Files,
+        regex: NSRegularExpression,
+        generation: Int
+    ) async -> [SearchResultModel]? where Files.Element == URL {
+        var results: [SearchResultModel] = []
+        var matchCount = 0
+        var batch: [URL] = []
+        var lastPublish = Date()
 
-                        let result = await self.evaluateSearchResult(
-                            fileURL: fileURL,
-                            fileScore: fileScore,
-                            regexPattern: capturedRegexPattern
-                        )
+        for url in files {
+            batch.append(url)
+            guard batch.count >= Self.searchBatchSize else { continue }
 
-                        if let result = result {
-                            await self.appendNewResultsToTempResults(newResult: result)
-                        }
-                        evaluateResultGroup.leave()
-                    }
-                }
+            let found = await searchBatch(batch, regex: regex)
+            batch.removeAll(keepingCapacity: true)
+            results += found
+            matchCount += found.reduce(0) { $0 + $1.lineMatches.count }
+
+            guard await isCurrentSearch(generation) else { return nil }
+            if matchCount >= Self.maximumSearchMatches {
+                break
+            }
+            if Date().timeIntervalSince(lastPublish) > 0.75 {
+                lastPublish = Date()
+                let snapshot = results
+                await MainActor.run { self.publish(snapshot, finished: false) }
             }
         }
 
-        evaluateResultGroup.notify(queue: evaluateSearchQueue) {
-            Task { @MainActor [weak self] in
-                self?.setSearchResults()
+        results += await searchBatch(batch, regex: regex)
+        return await isCurrentSearch(generation) ? results : nil
+    }
+
+    /// Reads and searches a batch of files concurrently.
+    private func searchBatch(_ urls: [URL], regex: NSRegularExpression) async -> [SearchResultModel] {
+        await withTaskGroup(of: SearchResultModel?.self) { group in
+            for url in urls {
+                group.addTask { self.searchFile(at: url, regex: regex) }
             }
+            return await group.reduce(into: [SearchResultModel]()) { found, result in
+                if let result { found.append(result) }
+            }
+        }
+    }
+
+    private func isCurrentSearch(_ generation: Int) async -> Bool {
+        let current = await MainActor.run { self.searchGeneration == generation }
+        return current && !Task.isCancelled
+    }
+
+    /// The number of files read concurrently. Each is at most ``WorkspaceSearchFiles/maximumFileSize``.
+    private static var searchBatchSize: Int {
+        max(2, min(8, ProcessInfo.processInfo.activeProcessorCount))
+    }
+
+    private static let maximumSearchMatches = 20_000
+    private static let maximumMatchesPerFile = 1_000
+
+    /// Searches one file, returning `nil` if it has no matches or isn't UTF-8 text.
+    private func searchFile(at url: URL, regex: NSRegularExpression) -> SearchResultModel? {
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+              !WorkspaceSearchFiles.looksBinary(data),
+              let content = String(data: data, encoding: .utf8) else {
+            return nil
+        }
+
+        var matches: [NSTextCheckingResult] = []
+        let range = NSRange(location: 0, length: content.utf16.count)
+        regex.enumerateMatches(in: content, range: range) { match, _, stop in
+            if let match {
+                matches.append(match)
+            }
+            if matches.count >= Self.maximumMatchesPerFile {
+                stop.pointee = true
+            }
+        }
+        guard !matches.isEmpty else { return nil }
+
+        let file = CEWorkspaceFile(url: url)
+        let lineMatches = matches.compactMap { match -> SearchResultMatchModel? in
+            guard let matchRange = Range(match.range, in: content) else { return nil }
+            return createMatchModel(
+                from: matchRange,
+                fileContent: content,
+                file: file,
+                matchWordLength: match.range.length
+            )
+        }
+        return SearchResultModel(file: file, score: Float(lineMatches.count), lineMatches: lineMatches)
+    }
+
+    /// Shows search results, most matches first.
+    @MainActor
+    private func publish(_ results: [SearchResultModel], finished: Bool) {
+        tempSearchResults = results
+        setSearchResults()
+        if !finished {
+            findNavigatorStatus = .searching
         }
     }
 
@@ -160,70 +257,13 @@ extension WorkspaceDocument.SearchState {
     /// display or use the final search results.
     @MainActor
     func setSearchResults() {
-        self.searchResult = self.tempSearchResults.sorted { $0.score > $1.score }
+        self.searchResult = self.tempSearchResults.sorted {
+            $0.score == $1.score ? $0.file.url.path < $1.file.url.path : $0.score > $1.score
+        }
         self.searchResultsCount = self.tempSearchResults.map { $0.lineMatches.count }.reduce(0, +)
         self.searchResultsFileCount = self.tempSearchResults.count
         self.findNavigatorStatus = .found
         self.tempSearchResults = []
-    }
-
-    /// Evaluates a search query within the content of a file and updates
-    /// the provided `SearchResultModel` with matching occurrences.
-    ///
-    /// - Parameters:
-    ///   - query: The search query to be evaluated, potentially containing a regular expression.
-    ///   - searchResult: The `SearchResultModel` object to be updated with the matching occurrences.
-    ///
-    /// This function retrieves the content of a file specified in the `searchResult` parameter
-    /// and applies a search query using a regular expression.
-    /// It then iterates over the matches found in the file content,
-    /// creating `SearchResultMatchModel` instances for each match.
-    /// The resulting matches are appended to the `lineMatches` property of the `searchResult`.
-    /// Line matches are the preview lines that are shown in the search results.
-    ///
-    /// # Example Usage
-    /// ```swift
-    /// var resultModel = SearchResultModel()
-    /// await evaluateFile(query: "example", searchResult: &resultModel)
-    /// ```
-    private func evaluateFile(query: String, searchResult: inout SearchResultModel) async {
-        guard let data = try? Data(contentsOf: searchResult.file.url) else {
-            return
-        }
-        guard let fileContent = String(bytes: data, encoding: .utf8) else {
-            await setStatus(.failed(errorMessage: "Failed to decode file content."))
-            return
-        }
-
-        // Attempt to create a regular expression from the provided query
-        guard let regex = try? NSRegularExpression(
-            pattern: query,
-            options: caseSensitive ? [] : .caseInsensitive
-        ) else {
-            await setStatus(.failed(errorMessage: "Invalid regular expression."))
-            return
-        }
-
-        // Find all matches of the query within the file content using the regular expression
-        let matches = regex.matches(in: fileContent, range: NSRange(location: 0, length: fileContent.utf16.count))
-
-        var newMatches = [SearchResultMatchModel]()
-
-        // Process each match and add it to the array of `newMatches`
-        for match in matches {
-            if let matchRange = Range(match.range, in: fileContent) {
-                let matchWordLength = match.range.length
-                let matchModel = createMatchModel(
-                    from: matchRange,
-                    fileContent: fileContent,
-                    file: searchResult.file,
-                    matchWordLength: matchWordLength
-                )
-                newMatches.append(matchModel)
-            }
-        }
-
-        searchResult.lineMatches = newMatches
     }
 
     /// Creates a `SearchResultMatchModel` instance based on the provided parameters,
@@ -352,30 +392,5 @@ extension WorkspaceDocument.SearchState {
             self.searchResultsFileCount = 0
             self.findNavigatorStatus = .none
         }
-    }
-
-    /// Evaluates a matched file to determine if it contains any search matches.
-    /// Requires a file score from the search model.
-    ///
-    /// Evaluates the file's contents asynchronously.
-    ///
-    /// - Parameters:
-    ///   - fileURL: The `URL` of the file to evaluate.
-    ///   - fileScore:  The file's score from a ``SearchIndexer``
-    ///   - regexPattern: The pattern to evaluate against the file's contents.
-    /// - Returns: `nil` if there are no relevant search matches, or a search result if matches are found.
-    private func evaluateSearchResult(
-        fileURL: URL,
-        fileScore: Float,
-        regexPattern: String
-    ) async -> SearchResultModel? {
-        var newResult = SearchResultModel(
-            file: CEWorkspaceFile(url: fileURL),
-            score: fileScore
-        )
-
-        await evaluateFile(query: regexPattern, searchResult: &newResult)
-
-        return newResult.lineMatches.isEmpty ? nil : newResult
     }
 }

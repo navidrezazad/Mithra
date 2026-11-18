@@ -66,8 +66,11 @@ struct GeneralSettingsView: View {
             }
             Section {
                 openInCodeEditToggle
-                remoteAccessPasscodeField
-                remoteAccessQRCode
+                remoteAccessToggle
+                if settings.isRemoteAccessEnabled {
+                    remoteAccessPasscodeField
+                    remoteAccessQRCode
+                }
                 shellCommand
                 dialogWarnings
 
@@ -255,6 +258,18 @@ private extension GeneralSettingsView {
         }
     }
 
+    var remoteAccessToggle: some View {
+        Toggle(isOn: $settings.isRemoteAccessEnabled) {
+            Text("iPhone Remote Access")
+            Text(
+                settings.isRemoteAccessEnabled
+                    ? "Your iPhone can connect with the passcode below. After 5 wrong passcodes in a row, "
+                        + "sign-in is locked for a while."
+                    : "Off: no network port is open, and this Mac isn't announced on the network."
+            )
+        }
+    }
+
     var remoteAccessPasscodeField: some View {
         LabeledContent("iPhone Remote Passcode") {
             VStack(alignment: .leading, spacing: 6) {
@@ -315,6 +330,9 @@ private extension GeneralSettingsView {
                 .buttonStyle(.bordered)
             }
             .onAppear {
+                refreshPairing()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .terminalRemoteBridgeStateDidChange)) { _ in
                 refreshPairing()
             }
         }

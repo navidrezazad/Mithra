@@ -29,8 +29,10 @@ struct FindNavigatorIndexBar: View {
                                 .animation(.none)
                         }
                     }
-                    // swiftlint:disable:next line_length
-                    .help("Indexing current workspace files for search. Searches performed while indexing may return incomplete results.")
+                    .help(
+                        "Indexing the expanded folders for faster searches. Searches made while indexing read the "
+                        + "folders' files directly, so their results are complete."
+                    )
                 }
                 .transition(.asymmetric(insertion: .identity, removal: .move(edge: .top).combined(with: .opacity)))
             }

@@ -33,6 +33,7 @@ struct OpenQuicklyView: View {
             image: Image(systemName: "magnifyingglass"),
             options: $openQuicklyViewModel.searchResults,
             text: $openQuicklyViewModel.query,
+            alwaysShowOptions: openQuicklyViewModel.query.isEmpty && !openQuicklyViewModel.searchResults.isEmpty,
             optionRowHeight: 40
         ) { searchResult in
             OpenQuicklyListItemView(

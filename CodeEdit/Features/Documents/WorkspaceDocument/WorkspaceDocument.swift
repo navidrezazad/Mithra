@@ -37,6 +37,8 @@ final class WorkspaceDocument: NSDocument, ObservableObject, NSToolbarDelegate {
     var utilityAreaModel: UtilityAreaViewModel? = UtilityAreaViewModel()
     var searchState: SearchState?
     var openQuicklyViewModel: OpenQuicklyViewModel?
+    /// Files recently shown in this workspace's editors, most recent first (see ``noteRecentFile(_:)``).
+    var recentFileURLs: [URL] = []
     var commandsPaletteState: QuickActionsViewModel?
     var listenerModel: WorkspaceNotificationModel = .init()
     var sourceControlManager: SourceControlManager?
@@ -155,7 +157,18 @@ final class WorkspaceDocument: NSDocument, ObservableObject, NSToolbarDelegate {
         self.sourceControlManager = sourceControlManager
         sourceControlManager.fileManager = workspaceFileManager
         self.searchState = .init(self)
-        self.openQuicklyViewModel = .init(fileURL: url)
+        self.recentFileURLs = (getFromWorkspaceState(.recentFiles) as? [String] ?? []).map {
+            URL(fileURLWithPath: $0)
+        }
+        self.openQuicklyViewModel = .init(
+            fileURL: url,
+            openFiles: { [weak self] in
+                self?.editorManager?.editorLayout.gatherOpenFiles().map(\.url) ?? []
+            },
+            recentFiles: { [weak self] in
+                self?.existingRecentFiles ?? []
+            }
+        )
         self.commandsPaletteState = .init()
         self.workspaceSettingsManager = CEWorkspaceSettings(workspaceURL: url)
         if let workspaceSettingsManager {

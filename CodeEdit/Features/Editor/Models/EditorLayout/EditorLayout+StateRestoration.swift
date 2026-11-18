@@ -229,24 +229,22 @@ extension Editor: Codable {
         case id
     }
 
+    /// Presentations are decoded as strings so a value this build doesn't know (saved by a newer build) falls
+    /// back to the default presentation instead of failing to restore every tab.
     convenience init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let fileURLs = try container.decode([URL].self, forKey: .tabs)
-        let presentations = try container.decodeIfPresent(
-            [EditorInstance.Presentation].self,
-            forKey: .tabPresentations
-        )
+        let presentations = (try? container.decodeIfPresent([String].self, forKey: .tabPresentations))?
+            .map { EditorInstance.Presentation(rawValue: $0) }
         let selectedTab = try? container.decode(URL.self, forKey: .selectedTab)
-        let selectedPresentation = try container.decodeIfPresent(
-            EditorInstance.Presentation.self,
-            forKey: .selectedTabPresentation
-        )
+        let selectedPresentation = (try? container.decodeIfPresent(String.self, forKey: .selectedTabPresentation))?
+            .flatMap(EditorInstance.Presentation.init(rawValue:))
         let id = try container.decode(UUID.self, forKey: .id)
         let restoredTabs = fileURLs.enumerated().map { index, url in
             EditorInstance(
                 workspace: nil,
                 file: CEWorkspaceFile(url: url),
-                presentation: presentations?[safe: index] ?? Self.defaultPresentation(for: url)
+                presentation: presentations?[safe: index].flatMap { $0 } ?? Self.defaultPresentation(for: url)
             )
         }
         self.init(
@@ -272,6 +270,6 @@ extension Editor: Codable {
     }
 
     private static func defaultPresentation(for url: URL) -> EditorInstance.Presentation {
-        url.isMarkdownDocument ? .markdownPreview : .source
+        .defaultPresentation(for: url)
     }
 }

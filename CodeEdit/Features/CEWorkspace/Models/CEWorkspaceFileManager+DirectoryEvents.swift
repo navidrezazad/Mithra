@@ -11,35 +11,29 @@ import Foundation
 extension CEWorkspaceFileManager {
     /// Called by `fsEventStream` when an event occurs.
     ///
-    /// This method may be called on a background thread, but all work done by this function will be queued on the main
-    /// thread.
+    /// Called on a background queue. Bursts of changes (builds, training runs, iCloud syncing) can bring thousands of
+    /// events, so they're reduced here to the folders whose contents changed and to what git needs to know, and only
+    /// that summary is handled on the main thread.
     /// - Parameter events: An array of events that occurred.
     func fileSystemEventReceived(events: [DirectoryEventStream.Event]) {
+        let summary = FileSystemEventSummary(events: events, workspacePath: folderUrl.relativePath)
+        guard summary.hasChanges else {
+            return
+        }
+
         DispatchQueue.main.async {
             var files: Set<CEWorkspaceFile> = []
-            for event in events {
-                // Event returns file/folder that was changed, but in tree we need to update it's parent
-                guard let parentUrl = URL(string: event.path, relativeTo: self.folderUrl)?.deletingLastPathComponent(),
-                      let parentFileItem = self.flattenedFileItems[parentUrl.path] else {
+            // Only folders the navigator has loaded need updating; the others are read when they're expanded.
+            for folderPath in summary.changedFolders {
+                guard let folder = self.flattenedFileItems[folderPath] else {
                     continue
                 }
-
-                switch event.eventType {
-                case .changeInDirectory, .itemChangedOwner, .itemModified:
-                    // Can be ignored for now, these I think not related to tree changes
-                    continue
-                case .rootChanged:
-                    // TODO: #1880 - Handle workspace root changing.
-                    continue
-                case .itemCreated, .itemCloned, .itemRemoved, .itemRenamed:
-                    do {
-                        try self.rebuildFiles(fromItem: parentFileItem)
-                    } catch {
-                        // swiftlint:disable:next line_length
-                        self.logger.error("Failed to rebuild files for event: \(event.eventType.rawValue), path: \(event.path, privacy: .sensitive)")
-                    }
-                    files.insert(parentFileItem)
+                do {
+                    try self.rebuildFiles(fromItem: folder)
+                } catch {
+                    self.logger.error("Failed to rebuild files in \(folderPath, privacy: .sensitive)")
                 }
+                files.insert(folder)
             }
             if !files.isEmpty {
                 self.notifyObservers(updatedItems: files)
@@ -47,82 +41,43 @@ extension CEWorkspaceFileManager {
 
             if Settings.shared.preferences.sourceControl.general.sourceControlIsEnabled &&
                 Settings.shared.preferences.sourceControl.general.refreshStatusLocally {
-                self.handleGitEvents(events: events)
+                self.handleGitEvents(summary)
             }
         }
     }
 
-    func handleGitEvents(events: [DirectoryEventStream.Event]) {
-        // Changes excluding .git folder
-        let notGitChanges = events.filter({ !$0.path.contains(".git/") })
-
-        // .git folder was changed
-        let gitFolderChange = events.first(where: {
-            $0.path == "\(self.folderUrl.relativePath)/.git"
-        })
-
-        // Change made to git index file, staged/unstaged files
-        let gitIndexChange = events.first(where: {
-            $0.path == "\(self.folderUrl.relativePath)/.git/index"
-        })
-
-        // Change made to git stash
-        let gitStashChange = events.first(where: {
-            $0.path == "\(self.folderUrl.relativePath)/.git/refs/stash"
-        })
-
-        // Changes made to git branches
-        let gitBranchChange = events.first(where: {
-            $0.path.contains("\(self.folderUrl.relativePath)/.git/refs/heads")
-        })
-
-        // Changes made to git HEAD - current branch changed
-        let gitHeadChange = events.first(where: {
-            $0.path.contains("\(self.folderUrl.relativePath)/.git/HEAD")
-        })
-
-        // Change made to remotes by looking at .git/config
-        let gitConfigChange = events.first(where: {
-            $0.path == "\(self.folderUrl.relativePath)/.git/config"
-        })
-
-        // If changes were made to project OR files were staged, refresh changes
-        if !notGitChanges.isEmpty || gitIndexChange != nil {
-            Task {
-                await self.sourceControlManager?.refreshAllChangedFiles()
-            }
+    func handleGitEvents(_ summary: FileSystemEventSummary) {
+        // Files changed or were staged: refresh `git status`, coalescing bursts.
+        if summary.workingTreeChanged || summary.gitIndexChanged {
+            sourceControlManager?.scheduleStatusRefresh()
         }
 
-        // If changes were stashed, refresh stashed entries
-        if gitStashChange != nil {
+        if summary.gitStashChanged {
             Task {
                 try await self.sourceControlManager?.refreshStashEntries()
             }
         }
 
-        // If branches were added or removed, refresh branches
-        if gitBranchChange != nil {
+        if summary.gitBranchesChanged {
             Task {
                 await self.sourceControlManager?.refreshBranches()
             }
         }
 
-        // If HEAD was changed, refresh the current branch
-        if gitHeadChange != nil {
+        if summary.gitHeadChanged {
             Task {
                 await self.sourceControlManager?.refreshCurrentBranch()
             }
         }
 
-        // If git config changed, refresh remotes
-        if gitConfigChange != nil {
+        if summary.gitConfigChanged {
             Task {
                 try await self.sourceControlManager?.refreshRemotes()
             }
         }
 
-        // If .git folder was added or removed, check if repository is valid
-        if gitFolderChange != nil {
+        // The .git folder was added or removed: check whether this is a repository now.
+        if summary.gitFolderChanged {
             Task {
                 try await self.sourceControlManager?.validate()
             }
@@ -138,8 +93,8 @@ extension CEWorkspaceFileManager {
     ///   - fileItem: The ``CEWorkspaceFile``  to correct the children of
     ///   - deep: Set to `true` if this should perform the rebuild recursively.
     func rebuildFiles(fromItem fileItem: CEWorkspaceFile, deep: Bool = false) throws {
-        // Do not index directories that are not already loaded.
-        guard childrenMap[fileItem.id] != nil else { return }
+        // Do not index directories that are not already loaded, or that iCloud has moved back to the cloud.
+        guard childrenMap[fileItem.id] != nil, !fileItem.resolvedURL.isCloudOnly else { return }
 
         // get the actual directory children
         let directoryContentsUrls = try fileManager.contentsOfDirectory(
@@ -202,5 +157,67 @@ extension CEWorkspaceFileManager {
     /// - Parameter observer: The observer to remove.
     func removeObserver(_ observer: CEWorkspaceFileManagerObserver) {
         observers.remove(observer as AnyObject)
+    }
+}
+
+/// What a batch of file system events changed, worked out off the main thread.
+struct FileSystemEventSummary {
+    /// Folders whose list of items changed because something in them was created, removed or renamed.
+    private(set) var changedFolders: Set<String> = []
+    /// Something changed outside `.git` and outside dependency and build folders, so `git status` may differ.
+    private(set) var workingTreeChanged = false
+    private(set) var gitFolderChanged = false
+    private(set) var gitIndexChanged = false
+    private(set) var gitStashChanged = false
+    private(set) var gitBranchesChanged = false
+    private(set) var gitHeadChanged = false
+    private(set) var gitConfigChanged = false
+
+    var hasChanges: Bool {
+        !changedFolders.isEmpty || workingTreeChanged || gitFolderChanged || gitIndexChanged || gitStashChanged
+            || gitBranchesChanged || gitHeadChanged || gitConfigChanged
+    }
+
+    /// - Parameter workspacePath: The workspace folder's path, without a trailing slash.
+    init(events: [DirectoryEventStream.Event], workspacePath: String) {
+        let gitPath = workspacePath + "/.git"
+        for event in events {
+            let path = event.path
+            switch event.eventType {
+            case .itemCreated, .itemCloned, .itemRemoved, .itemRenamed:
+                changedFolders.insert((path as NSString).deletingLastPathComponent)
+            case .changeInDirectory, .rootChanged, .itemChangedOwner, .itemModified:
+                break
+            }
+
+            if path == gitPath {
+                gitFolderChanged = true
+                workingTreeChanged = true
+            } else if path.hasPrefix(gitPath + "/") {
+                noteGitChange(String(path.dropFirst(gitPath.count + 1)))
+            } else if !path.contains("/.git/") && !Self.isInDependencyOrBuildFolder(path) {
+                workingTreeChanged = true
+            }
+        }
+    }
+
+    private mutating func noteGitChange(_ pathInGitFolder: String) {
+        if pathInGitFolder == "index" {
+            gitIndexChanged = true
+        } else if pathInGitFolder == "refs/stash" {
+            gitStashChanged = true
+        } else if pathInGitFolder.hasPrefix("refs/heads") {
+            gitBranchesChanged = true
+        } else if pathInGitFolder.hasPrefix("HEAD") {
+            gitHeadChanged = true
+        } else if pathInGitFolder == "config" {
+            gitConfigChanged = true
+        }
+    }
+
+    /// Folders like `node_modules` and virtual environments are nearly always ignored by git, and tools write to
+    /// them in bursts, so changes in them don't trigger a `git status`.
+    private static func isInDependencyOrBuildFolder(_ path: String) -> Bool {
+        path.split(separator: "/").contains { WorkspaceSearchFiles.excludedDirectoryNames.contains(String($0)) }
     }
 }

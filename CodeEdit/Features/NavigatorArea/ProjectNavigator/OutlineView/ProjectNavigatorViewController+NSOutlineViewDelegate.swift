@@ -63,6 +63,10 @@ extension ProjectNavigatorViewController: NSOutlineViewDelegate {
         if workspace.navigatorFilter.isEmpty, let item = notification.userInfo?["NSObject"] as? CEWorkspaceFile {
             expandedItems.insert(item)
         }
+        if let item = notification.userInfo?["NSObject"] as? CEWorkspaceFile {
+            cancelUnload(of: item)
+        }
+        scheduleExpandedFoldersReport()
 
         guard let id = workspace.editorManager?.activeEditor.selectedTab?.file.id,
               let item = workspace.workspaceFileManager?.getFile(id, createIfNotFound: true),
@@ -81,7 +85,9 @@ extension ProjectNavigatorViewController: NSOutlineViewDelegate {
         guard let workspace else { return }
         if workspace.navigatorFilter.isEmpty, let item = notification.userInfo?["NSObject"] as? CEWorkspaceFile {
             expandedItems.remove(item)
+            scheduleUnload(of: item)
         }
+        scheduleExpandedFoldersReport()
     }
 
     func outlineView(_ outlineView: NSOutlineView, itemForPersistentObject object: Any) -> Any? {

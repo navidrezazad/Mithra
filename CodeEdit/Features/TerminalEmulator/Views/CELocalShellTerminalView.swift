@@ -68,10 +68,96 @@ class CELocalShellTerminalView: CETerminalView, TerminalViewDelegate, LocalProce
 
     weak var sessionDelegate: CELocalShellTerminalViewSessionDelegate?
 
+    /// Receives commands finishing, bells and notification requests (see ``TerminalActivityMonitor``).
+    var activityHandler: ((TerminalActivityMonitor.Activity) -> Void)?
+    /// Opens a file mentioned in the output, at a one-based line, when it's ⌘-clicked.
+    var openFileHandler: ((URL, Int?) -> Void)?
+    /// The output of the last command, for "Copy Last Output".
+    var outputCapture = TerminalOutputCapture()
+    /// The folder the shell started in, and the one it last reported (OSC 7), for resolving relative paths.
+    var startDirectory: URL?
+    var reportedDirectory: URL?
+    private var windowObservers: [NSObjectProtocol] = []
+    private var fileClickMonitor: Any?
+
+    deinit {
+        windowObservers.forEach(NotificationCenter.default.removeObserver)
+        if let fileClickMonitor {
+            NSEvent.removeMonitor(fileClickMonitor)
+        }
+    }
+
     func setup() {
-        terminal = Terminal(delegate: self, options: TerminalOptions(scrollback: 10000))
+        // Every open terminal keeps its scrollback in memory, so the amount is a setting (default 5,000 lines).
+        let scrollback = max(Settings[\.terminal].scrollbackLines, 100)
+        terminal = Terminal(delegate: self, options: TerminalOptions(scrollback: scrollback))
         terminalDelegate = self
+        registerActivityHandlers()
+        registerForDraggedTypes([.fileURL])
         process = LocalProcess(delegate: self)
+    }
+
+    /// A terminal that comes on screen, or whose window becomes key, has been seen, so its badge can go.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        windowObservers.forEach(NotificationCenter.default.removeObserver)
+        windowObservers = []
+        if let fileClickMonitor {
+            NSEvent.removeMonitor(fileClickMonitor)
+            self.fileClickMonitor = nil
+        }
+        guard let window else { return }
+        // SwiftTerm's mouse handling can't be overridden, so ⌘-clicks on file paths are caught here.
+        fileClickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseUp) { [weak self] event in
+            guard let self, event.window === self.window, self.openFileReference(at: event) else {
+                return event
+            }
+            return nil
+        }
+        windowObservers = [NSWindow.didBecomeKeyNotification, NSWindow.didChangeOcclusionStateNotification].map {
+            NotificationCenter.default.addObserver(forName: $0, object: window, queue: .main) { [weak self] _ in
+                self?.reportShownIfVisible()
+            }
+        }
+        DispatchQueue.main.async { [weak self] in
+            self?.reportShownIfVisible()
+        }
+    }
+
+    public func bell(source: TerminalView) {
+        NSSound.beep()
+        reportActivity(.bell)
+    }
+
+    // MARK: - Dropping files, pasting and the context menu (see CELocalShellTerminalView+Interaction.swift)
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        Self.droppedFileURLs(sender).isEmpty ? [] : .copy
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        Self.droppedFileURLs(sender).isEmpty ? [] : .copy
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let urls = Self.droppedFileURLs(sender)
+        guard !urls.isEmpty else { return false }
+        insertPaths(of: urls)
+        window?.makeFirstResponder(self)
+        return true
+    }
+
+    /// ⌘V. Files paste as their paths, and an image as the path of a PNG file (see CELocalShellTerminalView+Paste).
+    override func paste(_ sender: Any) {
+        paste(from: .general)
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        // Programs that use the mouse get the right-click instead.
+        if isMouseReportingActive {
+            return super.menu(for: event)
+        }
+        return makeContextMenu()
     }
 
     /// Launches a child process inside a pseudo-terminal.
@@ -86,6 +172,8 @@ class CELocalShellTerminalView: CETerminalView, TerminalViewDelegate, LocalProce
     ) {
         lastReportedTerminalColumns = nil
         lastReportedTerminalRows = nil
+        startDirectory = url
+        reportedDirectory = nil
         let terminalSettings = Settings.shared.preferences.terminal
 
         var terminalEnvironment: [String] = Terminal.getEnvironmentVariables()
@@ -213,6 +301,10 @@ class CELocalShellTerminalView: CETerminalView, TerminalViewDelegate, LocalProce
     }
 
     public func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {
+        if let directory {
+            reportedDirectory = URL(string: directory).flatMap { $0.isFileURL ? $0 : nil }
+                ?? URL(fileURLWithPath: directory, isDirectory: true)
+        }
         processDelegate?.hostCurrentDirectoryUpdate(source: source, directory: directory)
     }
 
@@ -239,6 +331,7 @@ class CELocalShellTerminalView: CETerminalView, TerminalViewDelegate, LocalProce
     ///
     /// Passes data from the shell to the terminal.
     public func dataReceived(slice: ArraySlice<UInt8>) {
+        outputCapture.consume(slice)
         sessionDelegate?.terminalView(self, didReceiveOutput: slice)
         preserveScrollPositionIfNeeded {
             feed(byteArray: slice)

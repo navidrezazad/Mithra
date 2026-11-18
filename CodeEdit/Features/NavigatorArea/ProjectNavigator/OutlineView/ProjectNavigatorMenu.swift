@@ -51,9 +51,17 @@ final class ProjectNavigatorMenu: NSMenu {
         let showInFinder = menuItem("Show in Finder", action: #selector(showInFinder))
 
         let openInTab = menuItem("Open in Tab", action: #selector(openInTab))
-        let openInNewWindow = menuItem("Open in New Window", action: nil)
+        let openInNewWindow = menuItem("Open in New Window", action: item.isFolder ? #selector(openInNewWindow) : nil)
         let openExternalEditor = menuItem("Open with External Editor", action: #selector(openWithExternalEditor))
         let openAs = menuItem("Open As", action: nil)
+
+        let newTerminalHere = menuItem("New Terminal Here", action: #selector(newTerminalHere))
+        let newClaudeChat = menuItem("New Claude Code Chat Here", action: #selector(newClaudeChatHere))
+        let newCodexChat = menuItem("New Codex Chat Here", action: #selector(newCodexChatHere))
+        let sendPaths = menuItem("Send Path to Terminal", action: #selector(sendPathsToTerminal))
+        sendPaths.toolTip = "Paste the path into the terminal, for the agent running in it."
+        let findInFolder = menuItem("Find in Folder…", action: #selector(findInFolder))
+        let showAgentChats = menuItem("Show Agent Chats in Folder", action: #selector(showAgentChats))
 
         let copyPath = menuItem("Copy Path", action: #selector(copyPath))
         let copyRelativePath = menuItem("Copy Relative Path", action: #selector(copyRelativePath))
@@ -99,6 +107,14 @@ final class ProjectNavigatorMenu: NSMenu {
             openInNewWindow,
             openExternalEditor,
             openAs,
+            NSMenuItem.separator(),
+            newTerminalHere,
+            newClaudeChat,
+            newCodexChat,
+            sendPaths,
+            NSMenuItem.separator(),
+            findInFolder,
+            showAgentChats,
             NSMenuItem.separator(),
             copyPath,
             copyRelativePath,

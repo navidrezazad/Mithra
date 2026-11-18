@@ -26,7 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         installDeleteShortcutMonitor()
         enableWindowSizeSaveOnQuit()
         Settings.shared.preferences.general.appAppearance.applyAppearance()
-        TerminalRemoteBridge.shared.start()
+        TerminalRemoteBridge.shared.followSettings()
+        DiskChangeNotifier.shared.start()
         checkForFilesToOpen()
 
         NSApp.closeWindow(.welcome, .about)

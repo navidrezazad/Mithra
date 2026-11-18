@@ -58,6 +58,10 @@ class UtilityAreaViewModel: ObservableObject {
 
     @Published var selectedTerminals: Set<UtilityAreaTerminal.ID> = []
 
+    /// When set, the Agents tab lists only the chats that ran in this folder (Show Agent Chats in the project
+    /// navigator).
+    @Published var agentChatsFolder: URL?
+
     /// Indicates whether debugger is collapse or not
     @Published var isCollapsed: Bool = false
 

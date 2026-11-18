@@ -94,13 +94,35 @@ class FileSystemTableViewCell: StandardTableViewCell {
 
         if fileItem.url.isSymbolicLink { secondaryLabel.stringValue = "􀰞" }
 
-        guard let gitStatus = fileItem.gitStatus?.description else {
-            return
+        if let gitStatus = fileItem.gitStatus?.description {
+            if gitStatus == "?" { secondaryLabel.stringValue += "A" } else {
+                secondaryLabel.stringValue += gitStatus
+            }
         }
 
-        if gitStatus == "?" { secondaryLabel.stringValue += "A" } else {
-            secondaryLabel.stringValue += gitStatus
+        if fileItem.resolvedURL.isCloudOnly {
+            addCloudBadge(to: secondaryLabel)
+            toolTip = fileItem.isFolder
+                ? "Stored in iCloud. Its contents download when you expand it."
+                : "Stored in iCloud. It downloads when you open it."
         }
+    }
+
+    /// Appends an iCloud symbol to the label, sized to its font.
+    private func addCloudBadge(to label: NSTextField) {
+        let configuration = NSImage.SymbolConfiguration(pointSize: label.font?.pointSize ?? 11, weight: .regular)
+        guard let image = NSImage(systemSymbolName: "icloud.and.arrow.down", accessibilityDescription: "In iCloud")?
+            .withSymbolConfiguration(configuration) else {
+            return
+        }
+        let badge = NSMutableAttributedString(string: label.stringValue)
+        if badge.length > 0 {
+            badge.append(NSAttributedString(string: " "))
+        }
+        let attachment = NSTextAttachment()
+        attachment.image = image
+        badge.append(NSAttributedString(attachment: attachment))
+        label.attributedStringValue = badge
     }
 
     /// *Not Implemented*

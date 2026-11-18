@@ -43,6 +43,11 @@ final class SourceControlManager: ObservableObject {
     /// Is project a git repository
     @Published var isGitRepository: Bool = false
 
+    /// A `git status` started by file changes is running (see ``scheduleStatusRefresh()``).
+    var isStatusRefreshRunning = false
+    /// Files changed while it ran, so it runs once more when it ends.
+    var isStatusRefreshPending = false
+
     /// Is the push sheet presented
     @Published var pushSheetIsPresented: Bool = false {
         didSet {
