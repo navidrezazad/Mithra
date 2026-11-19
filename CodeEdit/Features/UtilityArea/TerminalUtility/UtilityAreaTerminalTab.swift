@@ -40,10 +40,12 @@ struct UtilityAreaTerminalTab: View {
                 // Fix the icon misplacement issue introduced since macOS 14
                 TextField("Name", text: terminalTitle)
                     .focused($isFocused)
+                    .onSubmit(nameChanged)
             } else {
                 // A padding is needed for macOS 13
                 TextField("Name", text: terminalTitle)
                     .focused($isFocused)
+                    .onSubmit(nameChanged)
                     .padding(.leading, -8)
             }
         } icon: {
@@ -79,8 +81,23 @@ struct UtilityAreaTerminalTab: View {
                 }
             }
         }
+        .onChange(of: isFocused) { _, focused in
+            if !focused {
+                nameChanged()
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(terminalTitle.wrappedValue)
         .accessibilityIdentifier("terminalTab")
+    }
+
+    /// After a rename, the terminal's session (shown on the phone, and in notifications) gets the name, and so does
+    /// the agent chat that runs in the terminal.
+    private func nameChanged() {
+        TerminalSessionManager.shared.updateSession(
+            terminal.id,
+            title: terminal.customTitle ? terminal.title : terminal.terminalTitle
+        )
+        AgentChatStore.shared.terminalWasRenamed(terminal.id, to: terminal.customTitle ? terminal.title : "")
     }
 }

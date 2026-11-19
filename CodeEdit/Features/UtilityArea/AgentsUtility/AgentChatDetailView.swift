@@ -154,6 +154,10 @@ struct AgentChatDetailView: View {
             if chat.terminalID != nil {
                 Button("Show Terminal", action: actions.resume)
                     .help("This chat runs in a terminal here.")
+                Button("Close Session") {
+                    AgentTerminalActions.closeSession(of: chat)
+                }
+                .help("Close the terminal the chat runs in. The chat is saved, so you can resume it later.")
             } else {
                 Button("Resume in Terminal", action: actions.resume)
                     .disabled(!chat.canResume)

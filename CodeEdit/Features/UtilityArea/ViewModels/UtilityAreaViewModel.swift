@@ -214,8 +214,9 @@ class UtilityAreaViewModel: ObservableObject {
                 didChange = true
             }
 
+            // A terminal you named keeps that name everywhere, such as on the phone and in notifications.
             if didChange {
-                TerminalSessionManager.shared.updateSession(id, title: newTitle)
+                TerminalSessionManager.shared.updateSession(id, title: terminal.customTitle ? terminal.title : newTitle)
             }
 
             return didChange
@@ -227,6 +228,14 @@ class UtilityAreaViewModel: ObservableObject {
         registerTerminal(terminal)
         return true
     }
+    }
+
+    /// Names a terminal, as renaming its tab does. Its session, which the phone shows and notifications name, gets
+    /// the same name.
+    func setTitle(_ title: String, of terminal: UtilityAreaTerminal) {
+        terminal.title = title
+        terminal.customTitle = true
+        TerminalSessionManager.shared.updateSession(terminal.id, title: title)
     }
 
     /// Update a terminal's current directory.
@@ -310,7 +319,7 @@ class UtilityAreaViewModel: ObservableObject {
     private func registerTerminal(_ terminal: UtilityAreaTerminal) {
         TerminalSessionManager.shared.registerTerminal(
             id: terminal.id,
-            title: terminal.terminalTitle,
+            title: terminal.customTitle ? terminal.title : terminal.terminalTitle,
             currentDirectory: terminal.url,
             shell: terminal.shell
         )

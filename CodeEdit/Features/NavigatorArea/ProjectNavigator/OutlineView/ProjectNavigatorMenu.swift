@@ -17,6 +17,10 @@ final class ProjectNavigatorMenu: NSMenu {
     /// The workspace, for opening the item
     var workspace: WorkspaceDocument?
 
+    /// Whether the menu is for the workspace's own folder (a right click below the files), with only what starts
+    /// something in the folder.
+    var isForWorkspaceFolder = false
+
     /// The  `ProjectNavigatorViewController` is being called from.
     /// By sending it, we can access it's variables and functions.
     var sender: ProjectNavigatorViewController
@@ -48,6 +52,16 @@ final class ProjectNavigatorMenu: NSMenu {
     /// - Menu items get added depending on the amount of selected items.
     private func setupMenu() { // swiftlint:disable:this function_body_length
         guard let item else { return }
+        if isForWorkspaceFolder {
+            items = [
+                menuItem("New Terminal Here", action: #selector(newTerminalHere)),
+                menuItem("New Claude Code Chat Here", action: #selector(newClaudeChatHere)),
+                menuItem("New Codex Chat Here", action: #selector(newCodexChatHere)),
+                NSMenuItem.separator(),
+                menuItem("Show Agent Chats in Folder", action: #selector(showAgentChats))
+            ]
+            return
+        }
         let showInFinder = menuItem("Show in Finder", action: #selector(showInFinder))
 
         let openInTab = menuItem("Open in Tab", action: #selector(openInTab))

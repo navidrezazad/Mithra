@@ -136,6 +136,8 @@ struct UtilityAreaAgentsView: View {
                     } header: {
                         AgentChatGroupHeader(group: group, isExpanded: isExpanded(group)) {
                             toggle(group)
+                        } startChat: { tool, folder in
+                            AgentTerminalActions.startChat(with: tool, in: folder, workspace: workspace)
                         }
                     }
                 }

@@ -184,6 +184,59 @@ enum AgentTerminalActions {
         reveal(terminalID, in: utilityArea)
     }
 
+    /// Names a terminal in whichever window has it, as renaming its tab does. Returns whether it found it.
+    @discardableResult
+    static func nameTerminal(_ terminalID: UUID, _ name: String) -> Bool {
+        guard let place = locate(terminalID) else { return false }
+        if place.terminal.title != name || !place.terminal.customTitle {
+            place.utilityArea.setTitle(name, of: place.terminal)
+            place.utilityArea.scheduleRestorationStateSave(place.workspace)
+        }
+        return true
+    }
+
+    /// Ends a chat's session by closing the terminal it runs in, as the terminal's close button does. The chat is
+    /// saved, so it can be resumed. Asks first while the agent works, and for a terminal of your own (not one
+    /// CodeEdit opened for the chat), whose shell closes too.
+    static func closeSession(of chat: AgentChat) {
+        guard let terminalID = chat.terminalID, let place = locate(terminalID) else { return }
+        let (utilityArea, terminal) = (place.utilityArea, place.terminal)
+        let isOpenedForChat = AgentChatStore.shared.isTerminalOpenedForChat(terminalID) ?? false
+        if chat.activity == .working || !isOpenedForChat {
+            let alert = NSAlert()
+            alert.messageText = chat.activity == .working
+                ? "\(chat.tool.assistantName) is still working in “\(chat.displayName)”"
+                : "Close the terminal “\(terminal.title)”?"
+            alert.informativeText = isOpenedForChat
+                ? "Closing its terminal stops it. The chat is saved, so you can resume it later."
+                : "\(chat.tool.name) runs in this terminal, and closing it ends the terminal's shell too. The chat is "
+                    + "saved, so you can resume it later."
+            alert.addButton(withTitle: "Close Session")
+            alert.addButton(withTitle: "Cancel")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        AgentChatStore.shared.forgetTerminal(terminalID)
+        utilityArea.removeTerminals([terminalID])
+        utilityArea.scheduleRestorationStateSave(place.workspace)
+    }
+
+    /// Where a terminal is: its window, and the utility area with its tab.
+    private struct TerminalPlace {
+        let workspace: WorkspaceDocument
+        let utilityArea: UtilityAreaViewModel
+        let terminal: UtilityAreaTerminal
+    }
+
+    private static func locate(_ terminalID: UUID) -> TerminalPlace? {
+        for case let workspace as WorkspaceDocument in CodeEditDocumentController.shared.documents {
+            if let utilityArea = workspace.utilityAreaModel,
+               let terminal = utilityArea.terminals.first(where: { $0.id == terminalID }) {
+                return TerminalPlace(workspace: workspace, utilityArea: utilityArea, terminal: terminal)
+            }
+        }
+        return nil
+    }
+
     /// Shows the Agents tab with only the chats that ran in the folder.
     static func showChats(in folder: URL, workspace: WorkspaceDocument) {
         guard let utilityArea = workspace.utilityAreaModel else { return }
@@ -202,8 +255,7 @@ enum AgentTerminalActions {
     ) -> UUID {
         utilityArea.addTerminal(rootURL: folder)
         guard let terminal = utilityArea.terminals.last else { return UUID() }
-        terminal.title = title
-        terminal.customTitle = true
+        utilityArea.setTitle(title, of: terminal)
         // Typed ahead: the shell reads it once it has started.
         TerminalSessionManager.shared.sendInput(Array((command + "\r").utf8)[...], to: terminal.id)
         return terminal.id

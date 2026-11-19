@@ -30,6 +30,8 @@ enum AgentChatActivity {
         var needsAttention = false
         /// Whether a command (the agent) runs in the terminal, when shell integration reports commands.
         var isRunningCommand: Bool?
+        /// The number of the last command that started in the terminal, when shell integration reports commands.
+        var commandNumber: Int?
     }
 
     static func activity(

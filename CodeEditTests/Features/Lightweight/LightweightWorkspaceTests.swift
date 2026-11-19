@@ -166,12 +166,17 @@ final class LightweightWorkspaceTests: XCTestCase {
         XCTAssertNil(monitor.isRunningCommand(terminal), "Without shell integration, it isn't known")
         monitor.record(.commandFinished(exitStatus: 0), in: terminal, title: "zsh", isVisible: true)
         XCTAssertNil(monitor.isRunningCommand(terminal), "A prompt's mark alone says nothing")
+        XCTAssertNil(monitor.commandNumber(terminal))
         monitor.record(.commandStarted, in: terminal, title: "zsh", isVisible: true)
         XCTAssertEqual(monitor.isRunningCommand(terminal), true)
+        XCTAssertEqual(monitor.commandNumber(terminal), 1)
         monitor.record(.commandFinished(exitStatus: 0), in: terminal, title: "zsh", isVisible: true)
         XCTAssertEqual(monitor.isRunningCommand(terminal), false)
+        monitor.record(.commandStarted, in: terminal, title: "zsh", isVisible: true)
+        XCTAssertEqual(monitor.commandNumber(terminal), 2, "Each command has its own number")
         monitor.forget(terminal)
         XCTAssertNil(monitor.isRunningCommand(terminal))
+        XCTAssertNil(monitor.commandNumber(terminal))
     }
 
     func testTerminalBellsAreRateLimitedAndRespectTheSetting() {

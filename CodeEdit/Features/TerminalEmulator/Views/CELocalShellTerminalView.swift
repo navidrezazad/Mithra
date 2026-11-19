@@ -77,6 +77,8 @@ class CELocalShellTerminalView: CETerminalView, TerminalViewDelegate, LocalProce
     /// The folder the shell started in, and the one it last reported (OSC 7), for resolving relative paths.
     var startDirectory: URL?
     var reportedDirectory: URL?
+    /// Set when a command starts: shell integration then names the terminal after the command line.
+    var expectsCommandLine = false
     private var windowObservers: [NSObjectProtocol] = []
     private var fileClickMonitor: Any?
 
@@ -297,6 +299,11 @@ class CELocalShellTerminalView: CETerminalView, TerminalViewDelegate, LocalProce
 
     /// Invoke this method to notify the processDelegate of the new title for the terminal window
     public func setTerminalTitle(source: TerminalView, title: String) {
+        // Right after a command starts, the title is the command line (see the shell integration scripts).
+        if expectsCommandLine {
+            expectsCommandLine = false
+            reportActivity(.commandLine(title, folder: reportedDirectory ?? startDirectory))
+        }
         processDelegate?.setTerminalTitle(source: self, title: title)
     }
 

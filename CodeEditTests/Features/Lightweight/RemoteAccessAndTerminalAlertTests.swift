@@ -74,6 +74,8 @@ final class RemoteAccessAndTerminalAlertTests: XCTestCase {
             switch activity {
             case .commandStarted:
                 activities.append("started")
+            case let .commandLine(line, _):
+                activities.append("command \(line)")
             case .commandFinished(let exitStatus):
                 activities.append("finished \(exitStatus.map(String.init) ?? "?")")
             case let .notification(title, body):
@@ -85,7 +87,10 @@ final class RemoteAccessAndTerminalAlertTests: XCTestCase {
             }
         }
 
-        let output = "\u{1B}]133;C\u{07}" + "building...\r\n" + "\u{1B}]133;D;2\u{07}"
+        // Shell integration names the terminal after the command line right after the command starts; later titles
+        // are the program's own.
+        let output = "\u{1B}]133;C\u{07}" + "\u{1B}]0;make build\u{07}" + "building...\r\n"
+            + "\u{1B}]0;Building 50%\u{07}" + "\u{1B}]133;D;2\u{07}"
             + "\u{1B}]9;Build finished\u{07}"
             + "\u{1B}]9;4;1;50\u{07}" // ConEmu progress, not a notification
             + "\u{1B}]777;notify;Agent;Needs approval\u{07}"
@@ -93,6 +98,7 @@ final class RemoteAccessAndTerminalAlertTests: XCTestCase {
 
         XCTAssertEqual(activities, [
             "started",
+            "command make build",
             "finished 2",
             "notify -: Build finished",
             "notify Agent: Needs approval"

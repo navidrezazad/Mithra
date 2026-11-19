@@ -19,6 +19,8 @@ import SwiftUI
 final class TerminalActivityMonitor: ObservableObject {
     enum Activity {
         case commandStarted
+        /// The command line of the command that started, and the folder it started in.
+        case commandLine(String, folder: URL?)
         case commandFinished(exitStatus: Int32?)
         case bell
         case notification(title: String?, body: String)
@@ -40,6 +42,14 @@ final class TerminalActivityMonitor: ObservableObject {
     private var lastAlerts: [UUID: Date] = [:]
     /// Terminals whose shell reported a command starting (shell integration).
     private var terminalsReportingCommands: Set<UUID> = []
+    /// How many commands each terminal's shell reported starting, so something a command started can tell whether a
+    /// later command has started since.
+    private var commandNumbers: [UUID: Int] = [:]
+
+    /// The number of the last command that started in the terminal, or `nil` if its shell doesn't report commands.
+    func commandNumber(_ terminalID: UUID) -> Int? {
+        commandNumbers[terminalID]
+    }
 
     /// Whether a command runs in the terminal, or `nil` if its shell doesn't report commands.
     func isRunningCommand(_ terminalID: UUID) -> Bool? {
@@ -57,6 +67,9 @@ final class TerminalActivityMonitor: ObservableObject {
         case .commandStarted:
             commandStarts[terminalID] = now
             terminalsReportingCommands.insert(terminalID)
+            commandNumbers[terminalID, default: 0] += 1
+        case let .commandLine(line, folder):
+            noteCommandLine(line, folder: folder, in: terminalID, now: now)
         case .commandFinished(let exitStatus):
             guard let start = commandStarts.removeValue(forKey: terminalID),
                   now.timeIntervalSince(start) >= Self.minimumCommandDuration else {
@@ -81,11 +94,20 @@ final class TerminalActivityMonitor: ObservableObject {
         }
     }
 
+    /// A coding agent's chat that starts in the terminal is found, and the terminal is named after it.
+    private func noteCommandLine(_ line: String, folder: URL?, in terminalID: UUID, now: Date) {
+        guard let command = AgentCommand.parse(line) else { return }
+        MainActor.assumeIsolated {
+            AgentChatStore.shared.noteCommand(command, in: terminalID, folder: folder, at: now)
+        }
+    }
+
     /// Forgets a terminal that was closed.
     func forget(_ terminalID: UUID) {
         commandStarts[terminalID] = nil
         lastAlerts[terminalID] = nil
         terminalsReportingCommands.remove(terminalID)
+        commandNumbers[terminalID] = nil
         if needsAttention.contains(terminalID) {
             needsAttention.remove(terminalID)
         }

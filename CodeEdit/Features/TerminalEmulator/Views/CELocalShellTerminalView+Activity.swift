@@ -57,8 +57,10 @@ extension CELocalShellTerminalView {
     /// `C` when a command starts, and `D;<exit status>` when it finishes.
     private func handleShellIntegrationMark(_ mark: String) {
         if mark == "C" {
+            expectsCommandLine = true
             reportActivity(.commandStarted)
         } else if mark == "D" || mark.hasPrefix("D;") {
+            expectsCommandLine = false
             let exitStatus = mark.split(separator: ";").dropFirst().first.flatMap { Int32($0) }
             reportActivity(.commandFinished(exitStatus: exitStatus))
         }

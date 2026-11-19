@@ -7,11 +7,14 @@
 
 import SwiftUI
 
-/// A project folder in the list. Clicking anywhere on it opens or closes it.
+/// A project folder in the list. Clicking anywhere on it opens or closes it, and its context menu starts new chats
+/// in it.
 struct AgentChatGroupHeader: View {
     let group: AgentChatGroup
     let isExpanded: Bool
     let toggle: () -> Void
+    /// Starts a new chat with an agent in the folder.
+    let startChat: (AgentChat.Tool, URL) -> Void
 
     var body: some View {
         Button(action: toggle) {
@@ -19,6 +22,24 @@ struct AgentChatGroupHeader: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            let folder = group.folder.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+            ForEach(AgentChat.Tool.allCases, id: \.self) { tool in
+                Button("New \(tool.name) Chat Here") {
+                    if let folder {
+                        startChat(tool, folder)
+                    }
+                }
+                .disabled(folder == nil)
+            }
+            Divider()
+            Button("Show in Finder") {
+                if let folder {
+                    NSWorkspace.shared.activateFileViewerSelecting([folder])
+                }
+            }
+            .disabled(folder == nil)
+        }
         .accessibilityLabel("\(group.title), \(group.chats.count) chats")
         .accessibilityValue(isExpanded ? "expanded" : "collapsed")
     }
@@ -142,6 +163,9 @@ struct AgentChatMenuItems: View {
     var body: some View {
         if chat.terminalID != nil {
             Button("Show Terminal", action: resume)
+            Button("Close Session") {
+                AgentTerminalActions.closeSession(of: chat)
+            }
         } else if chat.canResume {
             Button("Resume in Terminal", action: resume)
         }
