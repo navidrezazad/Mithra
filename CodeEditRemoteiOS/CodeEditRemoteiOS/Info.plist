@@ -21,7 +21,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>CodeEdit Remote uses the camera to scan the pairing QR code shown by CodeEditV2 on your Mac.</string>
+	<string>CodeEdit Remote uses the camera to scan the pairing QR code shown by Mithra on your Mac.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -38,7 +38,7 @@
 		<string>_codeeditv2-term._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>CodeEdit Remote uses the local network to find and pair with CodeEditV2 on your Mac.</string>
+	<string>CodeEdit Remote uses the local network to find and pair with Mithra on your Mac.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchScreen</key>

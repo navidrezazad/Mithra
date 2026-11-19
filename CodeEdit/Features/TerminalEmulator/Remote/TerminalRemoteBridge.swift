@@ -118,7 +118,7 @@ final class TerminalRemoteBridge {
         do {
             let listener = try port.map { try NWListener(using: .tcp, on: $0) } ?? NWListener(using: .tcp)
             listener.service = NWListener.Service(
-                name: Host.current().localizedName ?? "CodeEditV2",
+                name: Host.current().localizedName ?? "Mithra",
                 type: TerminalRemoteProtocol.serviceType
             )
             listener.newConnectionHandler = { [weak self] connection in
@@ -432,7 +432,7 @@ final class TerminalRemoteBridge {
         let addresses = Self.localIPAddresses().joined(separator: ", ")
         let publicAddressText = publicIPAddress.map { ", public address \($0)" } ?? ""
 
-        return "CodeEditV2 remote bridge: port \(port), addresses \(addresses)\(publicAddressText)"
+        return "Mithra remote bridge: port \(port), addresses \(addresses)\(publicAddressText)"
     }
 
     /// Connection details the iPhone needs to pair, encoded into a scannable `codeeditv2://pair` link.
@@ -1523,7 +1523,7 @@ private extension TerminalRemoteBridge {
 
             ---
 
-            The stream buffers selected terminal output. CodeEditV2 starts a short-lived Claude job when
+            The stream buffers selected terminal output. Mithra starts a short-lived Claude job when
             you press Update in the iOS MD Stream tab and writes the returned Markdown here.
 
             After this stream is started, send prompts or commands in the Terminal tab. Press Update when
@@ -1726,7 +1726,7 @@ private extension TerminalRemoteBridge {
                             self?.setStatus(
                                 .error,
                                 title: "Terminal session not found",
-                                detail: "CodeEditV2 could not attach the Markdown stream watcher to the selected terminal."
+                                detail: "Mithra could not attach the Markdown stream watcher to the selected terminal."
                             )
                         }
                         return
@@ -2416,7 +2416,7 @@ private extension TerminalRemoteBridge {
                 )
 
                 return """
-                You are CodeEditV2's Markdown Stream chunk formatter.
+                You are Mithra's Markdown Stream chunk formatter.
 
                 You will receive the newly added terminal output for one command, captured from the Mac
                 shell's raw stdout/stderr before SwiftTerm grid rendering. ANSI escape/color sequences have
@@ -2446,7 +2446,7 @@ private extension TerminalRemoteBridge {
 
             private func claudeRewritePrompt(userPrompt: String, currentMarkdown: String) -> String {
                 """
-                You are CodeEditV2's Markdown Stream full-document editor.
+                You are Mithra's Markdown Stream full-document editor.
 
                 You will receive the current entire Markdown stream file and a user rewrite prompt.
                 Apply the user prompt to the whole document and return the complete replacement Markdown file.

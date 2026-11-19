@@ -151,7 +151,7 @@ struct ContentView: View {
                     Label("Scan Pairing QR", systemImage: "qrcode.viewfinder")
                 }
             } footer: {
-                Text("Open CodeEditV2 ▸ Settings ▸ General on your Mac and scan the pairing QR to fill in the address and passcode automatically.")
+                Text("Open Mithra ▸ Settings ▸ General on your Mac and scan the pairing QR to fill in the address and passcode automatically.")
             }
 
             Section("Local Network") {

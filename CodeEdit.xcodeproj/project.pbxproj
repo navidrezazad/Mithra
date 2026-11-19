@@ -679,7 +679,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = CodeEdit/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = CodeEditV2;
+				INFOPLIST_KEY_CFBundleDisplayName = Mithra;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2022-2025 CodeEdit";
 				INFOPLIST_KEY_NSPrincipalClass = CodeEdit.CodeEditApplication;
@@ -691,7 +691,7 @@
 				MARKETING_VERSION = "Change in Info.plist";
 				PRODUCT_BUNDLE_IDENTIFIER = app.codeedit.CodeEditV2;
 				PRODUCT_MODULE_NAME = CodeEdit;
-				PRODUCT_NAME = CodeEditV2;
+				PRODUCT_NAME = Mithra;
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				REGISTER_APP_GROUPS = YES;
 				RUNTIME_EXCEPTION_ALLOW_JIT = YES;
@@ -727,7 +727,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/CodeEditV2.app/Contents/MacOS/CodeEditV2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Mithra.app/Contents/MacOS/Mithra";
 			};
 			name = Alpha;
 		};
@@ -775,7 +775,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = OpenWithCodeEdit/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = OpenWithCodeEditV2;
+				INFOPLIST_KEY_CFBundleDisplayName = "Open in Mithra";
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -882,7 +882,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = CodeEdit/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = CodeEditV2;
+				INFOPLIST_KEY_CFBundleDisplayName = Mithra;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2022-2025 CodeEdit";
 				INFOPLIST_KEY_NSPrincipalClass = CodeEdit.CodeEditApplication;
@@ -894,7 +894,7 @@
 				MARKETING_VERSION = "Change in Info.plist";
 				PRODUCT_BUNDLE_IDENTIFIER = app.codeedit.CodeEditV2;
 				PRODUCT_MODULE_NAME = CodeEdit;
-				PRODUCT_NAME = CodeEditV2;
+				PRODUCT_NAME = Mithra;
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				REGISTER_APP_GROUPS = YES;
 				RUNTIME_EXCEPTION_ALLOW_JIT = YES;
@@ -930,7 +930,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/CodeEditV2.app/Contents/MacOS/CodeEditV2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Mithra.app/Contents/MacOS/Mithra";
 			};
 			name = Beta;
 		};
@@ -978,7 +978,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = OpenWithCodeEdit/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = OpenWithCodeEditV2;
+				INFOPLIST_KEY_CFBundleDisplayName = "Open in Mithra";
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1013,7 +1013,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = OpenWithCodeEdit/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = OpenWithCodeEditV2;
+				INFOPLIST_KEY_CFBundleDisplayName = "Open in Mithra";
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1048,7 +1048,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = OpenWithCodeEdit/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = OpenWithCodeEditV2;
+				INFOPLIST_KEY_CFBundleDisplayName = "Open in Mithra";
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1157,7 +1157,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = CodeEdit/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = CodeEditV2;
+				INFOPLIST_KEY_CFBundleDisplayName = Mithra;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2022-2025 CodeEdit";
 				INFOPLIST_KEY_NSPrincipalClass = CodeEdit.CodeEditApplication;
@@ -1169,7 +1169,7 @@
 				MARKETING_VERSION = "Change in Info.plist";
 				PRODUCT_BUNDLE_IDENTIFIER = app.codeedit.CodeEditV2;
 				PRODUCT_MODULE_NAME = CodeEdit;
-				PRODUCT_NAME = CodeEditV2;
+				PRODUCT_NAME = Mithra;
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				REGISTER_APP_GROUPS = YES;
 				RUNTIME_EXCEPTION_ALLOW_JIT = YES;
@@ -1205,7 +1205,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/CodeEditV2.app/Contents/MacOS/CodeEditV2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Mithra.app/Contents/MacOS/Mithra";
 			};
 			name = Pre;
 		};
@@ -1253,7 +1253,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = OpenWithCodeEdit/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = OpenWithCodeEditV2;
+				INFOPLIST_KEY_CFBundleDisplayName = "Open in Mithra";
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1432,7 +1432,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = CodeEdit/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = CodeEditV2;
+				INFOPLIST_KEY_CFBundleDisplayName = Mithra;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2022-2025 CodeEdit";
 				INFOPLIST_KEY_NSPrincipalClass = CodeEdit.CodeEditApplication;
@@ -1444,7 +1444,7 @@
 				MARKETING_VERSION = "Change in Info.plist";
 				PRODUCT_BUNDLE_IDENTIFIER = app.codeedit.CodeEditV2;
 				PRODUCT_MODULE_NAME = CodeEdit;
-				PRODUCT_NAME = CodeEditV2;
+				PRODUCT_NAME = Mithra;
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				REGISTER_APP_GROUPS = YES;
 				RUNTIME_EXCEPTION_ALLOW_JIT = YES;
@@ -1478,7 +1478,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = CodeEdit/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = CodeEditV2;
+				INFOPLIST_KEY_CFBundleDisplayName = Mithra;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2022-2025 CodeEdit";
 				INFOPLIST_KEY_NSPrincipalClass = CodeEdit.CodeEditApplication;
@@ -1490,7 +1490,7 @@
 				MARKETING_VERSION = "Change in Info.plist";
 				PRODUCT_BUNDLE_IDENTIFIER = app.codeedit.CodeEditV2;
 				PRODUCT_MODULE_NAME = CodeEdit;
-				PRODUCT_NAME = CodeEditV2;
+				PRODUCT_NAME = Mithra;
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				REGISTER_APP_GROUPS = YES;
 				RUNTIME_EXCEPTION_ALLOW_JIT = YES;
@@ -1526,7 +1526,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/CodeEditV2.app/Contents/MacOS/CodeEditV2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Mithra.app/Contents/MacOS/Mithra";
 			};
 			name = Debug;
 		};
@@ -1553,7 +1553,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/CodeEditV2.app/Contents/MacOS/CodeEditV2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Mithra.app/Contents/MacOS/Mithra";
 			};
 			name = Release;
 		};

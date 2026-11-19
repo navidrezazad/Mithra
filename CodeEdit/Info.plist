@@ -1287,7 +1287,7 @@
 		<string>_codeeditv2-term._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>CodeEditV2 uses the local network to let paired devices view and interact with active terminal sessions.</string>
+	<string>Mithra uses the local network to let paired devices view and interact with active terminal sessions.</string>
 	<key>SUEnableInstallerLauncherService</key>
 	<true/>
 	<key>SUEnableJavaScript</key>

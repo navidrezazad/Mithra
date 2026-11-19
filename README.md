@@ -1,10 +1,10 @@
-# CodeEdit Claude Companion
+# Mithra
 
-CodeEdit Claude Companion is an experimental productivity project that pairs a native macOS CodeEdit fork with an iOS companion app. The Mac app owns the real terminal sessions. The iPhone app connects to the Mac, mirrors live terminal output, sends command input, and renders a Claude-generated Markdown work stream from terminal activity.
+Mithra (formerly CodeEdit Claude Companion, and `CodeEditV2` on the Mac) is an experimental productivity project that pairs a native macOS CodeEdit fork with an iOS companion app. The Mac app owns the real terminal sessions. The iPhone app connects to the Mac, mirrors live terminal output, sends command input, and renders a Claude-generated Markdown work stream from terminal activity.
 
 This repository contains both sides:
 
-- `CodeEdit/`: the macOS CodeEdit-based app, currently branded locally as `CodeEditV2`.
+- `CodeEdit/`: the macOS CodeEdit-based app, Mithra. Its bundle ID is still `app.codeedit.CodeEditV2`, so settings and data from before the rename carry over.
 - `CodeEditRemoteiOS/`: the SwiftUI iOS companion client.
 
 This is a personal side project and prototype, not an official CodeEdit release.
@@ -24,7 +24,7 @@ This is a personal side project and prototype, not an official CodeEdit release.
 
 ```mermaid
 flowchart LR
-    A["CodeEditV2 on macOS"] --> B["Terminal session manager"]
+    A["Mithra on macOS"] --> B["Terminal session manager"]
     B --> C["Remote terminal bridge"]
     C <-->|"TCP newline JSON"| D["CodeEdit Remote iOS"]
     D --> E["Terminal mirror view"]
@@ -82,7 +82,7 @@ xcodebuild -project CodeEditRemoteiOS/CodeEditRemoteiOS.xcodeproj \
   build
 ```
 
-See `BUILD.md` for local install notes for `/Applications/CodeEditV2.app`.
+See `BUILD.md` for local install notes for `/Applications/Mithra.app`.
 
 ## Current Status
 

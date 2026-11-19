@@ -83,7 +83,7 @@ class CEOpenWith: FIFinderSync {
 
         let menu = NSMenu(title: "")
         let menuItem = NSMenuItem(
-            title: "Open in CodeEditV2",
+            title: "Open in Mithra",
             action: #selector(openInCodeEditAction(_:)),
             keyEquivalent: ""
         )

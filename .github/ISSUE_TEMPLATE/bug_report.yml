@@ -16,7 +16,7 @@ body:
       label: Steps to reproduce
       description: Include whether the issue is on the Mac app, iOS app, terminal mirror, or MD Stream view.
       placeholder: |
-        1. Open CodeEditV2 on macOS.
+        1. Open Mithra on macOS.
         2. Connect from the iOS app.
         3. Attach to a terminal session.
         4. Observe the issue.

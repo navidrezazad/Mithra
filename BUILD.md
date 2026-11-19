@@ -1,6 +1,8 @@
-# Building and installing CodeEditV2
+# Building and installing Mithra
 
-This fork ships as `CodeEditV2.app`. Day-to-day use runs from `/Applications/CodeEditV2.app`, not from Xcode's DerivedData.
+This fork ships as `Mithra.app` (it was `CodeEditV2.app` until November 2026). Day-to-day use runs from `/Applications/Mithra.app`, not from Xcode's DerivedData.
+
+The bundle ID is still `app.codeedit.CodeEditV2`, and the app keeps its files under that name (`~/Library/Application Support/CodeEditV2`, see `AppRuntime.storageName`), so settings, themes, editor state and Agents tab names carry over. Changing either would start the app with empty settings.
 
 Use the **Release** configuration for the copy you use every day. Debug builds compile Swift without optimization (`-Onone`) and C, including the tree-sitter syntax highlighters, at `-O0`, so typing, highlighting and scrolling are noticeably slower and use more CPU.
 
@@ -36,25 +38,25 @@ For a debugging session, build with `-configuration Debug` instead.
 A successful build does **not** update the app launched from Dock/Spotlight. The running app is the one in `/Applications`, so code changes are only observable after replacing it:
 
 ```
-killall CodeEditV2 2>/dev/null
+killall Mithra 2>/dev/null
 BUILT="$(xcodebuild -project CodeEdit.xcodeproj -scheme CodeEdit -configuration Release -showBuildSettings \
-          | awk -F' = ' '/BUILT_PRODUCTS_DIR/ {print $2; exit}')/CodeEditV2.app"
+          | awk -F' = ' '/BUILT_PRODUCTS_DIR/ {print $2; exit}')/Mithra.app"
 BACKUPS="$HOME/Developer/CodeEditV2-app-backups"
 mkdir -p "$BACKUPS"
-ditto -c -k --keepParent "/Applications/CodeEditV2.app" "$BACKUPS/CodeEditV2-$(date +%Y%m%d-%H%M%S).zip"
-ls -t "$BACKUPS"/CodeEditV2-*.zip | tail -n +4 | xargs rm -f   # keep the three newest backups
-rm -rf "/Applications/CodeEditV2.app"
-ditto "$BUILT" "/Applications/CodeEditV2.app"
-open "/Applications/CodeEditV2.app"
+ditto -c -k --keepParent "/Applications/Mithra.app" "$BACKUPS/Mithra-$(date +%Y%m%d-%H%M%S).zip"
+ls -t "$BACKUPS"/Mithra-*.zip | tail -n +4 | xargs rm -f   # keep the three newest backups
+rm -rf "/Applications/Mithra.app"
+ditto "$BUILT" "/Applications/Mithra.app"
+open "/Applications/Mithra.app"
 ```
 
-Backups are zipped outside `/Applications`. Unzipped copies there register several apps with the same bundle ID, and macOS can then launch or use an old copy.
+Backups are zipped outside `/Applications`. Unzipped copies there register several apps with the same bundle ID, and macOS can then launch or use an old copy. For the same reason, remove an old `/Applications/CodeEditV2.app` once Mithra is installed. Backups made before the rename unzip as `CodeEditV2.app`.
 
 If a bug fix appears to have no effect at runtime, check the install step before anything else.
 
-To roll back, quit the app and unzip a backup over `/Applications/CodeEditV2.app`:
+To roll back, quit the app and unzip a backup over `/Applications/Mithra.app`:
 
 ```
-rm -rf "/Applications/CodeEditV2.app"
+rm -rf "/Applications/Mithra.app"
 ditto -x -k "$HOME/Developer/CodeEditV2-app-backups/<backup>.zip" /Applications
 ```

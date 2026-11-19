@@ -1,6 +1,6 @@
 # CodeEdit Remote iOS
 
-This is the SwiftUI iOS companion app for the CodeEditV2 terminal bridge.
+This is the SwiftUI iOS companion app for the Mithra terminal bridge.
 
 The iOS app discovers the Mac bridge over Bonjour using `_codeeditv2-term._tcp`, authenticates with the passcode configured in the Mac app, lists active terminal sessions, attaches to a selected session, mirrors terminal output, and sends command input back to the Mac.
 
