@@ -20,7 +20,8 @@ final class AgentChatTests: XCTestCase {
         workspace = root.appending(path: "Projects", directoryHint: .isDirectory)
         roots = AgentChatScanner.Roots(
             claudeProjects: root.appending(path: "claude/projects", directoryHint: .isDirectory),
-            codex: root.appending(path: "codex", directoryHint: .isDirectory)
+            codex: root.appending(path: "codex", directoryHint: .isDirectory),
+            agy: root.appending(path: "agy", directoryHint: .isDirectory)
         )
         try writeClaudeChat()
         try writeCodexSessions()

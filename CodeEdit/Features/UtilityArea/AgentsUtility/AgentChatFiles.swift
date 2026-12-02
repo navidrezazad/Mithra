@@ -19,7 +19,8 @@ struct AgentChatFileChange: Identifiable, Equatable, Sendable {
     var wasDeleted: Bool
 }
 
-/// Finds the files an agent changed in a chat: Claude Code's edits and writes, and the files Codex's patches changed.
+/// Finds the files an agent changed in a chat: Claude Code's edits and writes, the files Codex's patches changed, and
+/// Antigravity's finished edits.
 ///
 /// Only lines that can hold a change are decoded, and only the end of a very long chat is read.
 enum AgentChatFiles {
@@ -33,10 +34,15 @@ enum AgentChatFiles {
     /// The files the chat changed, the most recently changed first: in the whole file (or its end, for a very long
     /// chat), or from `offset` on, for what a chat added since it was last read. Also returns where to go on
     /// reading next time. Stops early, with what it found, when the task is cancelled.
+    ///
+    /// For an Antigravity conversation, which is a database, the offset is the number of the step to read from.
     static func changes(
         in chat: AgentChat,
         from offset: UInt64? = nil
     ) -> (changes: [AgentChatFileChange], readUpTo: UInt64) {
+        if chat.tool == .agy {
+            return agyChanges(in: chat, from: offset)
+        }
         let size = UInt64(max(chat.size, 0))
         let offset = offset ?? (size > UInt64(maximumLength) ? size - UInt64(maximumLength) : 0)
         let markers = chat.tool == .claude ? claudeMarkers : codexMarkers
@@ -70,6 +76,24 @@ enum AgentChatFiles {
             return true
         }
         return (sorted(Array(changes.values)), end)
+    }
+
+    private static func agyChanges(
+        in chat: AgentChat,
+        from offset: UInt64?
+    ) -> (changes: [AgentChatFileChange], readUpTo: UInt64) {
+        let (found, end) = AgyConversation.changes(in: chat.fileURL, from: Int(clamping: offset ?? 0))
+        var changes: [String: AgentChatFileChange] = [:]
+        for found in found {
+            let url = resolve(found.path, in: chat.folder)
+            var change = changes[url.path]
+                ?? AgentChatFileChange(url: url, count: 0, lastChanged: nil, wasDeleted: false)
+            change.count += 1
+            change.lastChanged = found.date ?? change.lastChanged
+            change.wasDeleted = found.isDeletion
+            changes[url.path] = change
+        }
+        return (sorted(Array(changes.values)), UInt64(max(end, 0)))
     }
 
     /// Changes found later added to the ones found before.

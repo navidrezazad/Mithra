@@ -7,22 +7,25 @@
 
 import Foundation
 
-/// Lists the chats in Claude Code's and Codex's files.
+/// Lists the chats in Claude Code's, Codex's and Antigravity's files.
 ///
-/// Transcripts can be hundreds of megabytes, so only the start of each file is read (Codex's titles come from its
-/// own index), and files that haven't changed since the last scan aren't read again.
+/// Transcripts can be hundreds of megabytes, so only the start of each file is read (Codex's and Antigravity's titles
+/// come from their own indexes), and files that haven't changed since the last scan aren't read again.
 actor AgentChatScanner {
     struct Roots: Sendable {
         /// `~/.claude/projects`
         var claudeProjects: URL
         /// `~/.codex`
         var codex: URL
+        /// `~/.gemini/antigravity-cli`
+        var agy: URL
 
         static var standard: Roots {
             let home = FileManager.default.homeDirectoryForCurrentUser
             return Roots(
                 claudeProjects: home.appending(path: ".claude/projects", directoryHint: .isDirectory),
-                codex: home.appending(path: ".codex", directoryHint: .isDirectory)
+                codex: home.appending(path: ".codex", directoryHint: .isDirectory),
+                agy: home.appending(path: ".gemini/antigravity-cli", directoryHint: .isDirectory)
             )
         }
     }
@@ -47,6 +50,14 @@ actor AgentChatScanner {
             modified = Int(info.st_mtimespec.tv_sec)
             size = Int(info.st_size)
         }
+
+        /// A SQLite database's, with its write-ahead log: what's written goes to the log first.
+        init?(ofDatabase url: URL) {
+            guard let database = Stamp(of: url) else { return nil }
+            let log = Stamp(of: URL(fileURLWithPath: url.path + "-wal"))
+            modified = max(database.modified, log?.modified ?? 0)
+            size = database.size + (log?.size ?? 0)
+        }
     }
 
     private struct CacheEntry {
@@ -62,6 +73,8 @@ actor AgentChatScanner {
     private var cache: [String: CacheEntry] = [:]
     /// Codex's names for its threads, read again when its index changes.
     private var codexNames: (stamp: Stamp?, names: [String: String])?
+    /// Antigravity's index, read again when it changes.
+    private var agySummaries: (stamp: Stamp?, summaries: [String: AgyConversation.Summary])?
 
     init(roots: Roots = .standard) {
         self.roots = roots
@@ -69,7 +82,7 @@ actor AgentChatScanner {
 
     func scan() -> [AgentChat] {
         var seen = Set<String>()
-        let chats = claudeChats(seen: &seen) + codexChats(seen: &seen)
+        let chats = claudeChats(seen: &seen) + codexChats(seen: &seen) + agyChats(seen: &seen)
         cache = cache.filter { seen.contains($0.key) }
         return chats
     }
@@ -244,18 +257,22 @@ actor AgentChatScanner {
         kind: AgentChat.Kind? = nil,
         isArchived: Bool = false,
         names: [String: String] = [:],
+        agySummary: AgyConversation.Summary? = nil,
         seen: inout Set<String>
     ) -> AgentChat? {
-        guard let stamp = Stamp(of: url) else { return nil }
+        guard let stamp = tool == .agy ? Stamp(ofDatabase: url) : Stamp(of: url) else { return nil }
         seen.insert(url.path)
 
         let entry: CacheEntry
         if let cached = cache[url.path], cached.stamp == stamp {
             entry = cached
         } else {
-            let read = tool == .claude
-                ? Self.claudeDetails(of: url, size: stamp.size)
-                : Self.codexDetails(of: url, names: names)
+            let read: Details?
+            switch tool {
+            case .claude: read = Self.claudeDetails(of: url, size: stamp.size)
+            case .codex: read = Self.codexDetails(of: url, names: names)
+            case .agy: read = agySummary.flatMap { AgyConversation.details(of: url, summary: $0) }
+            }
             guard let read else {
                 return nil
             }
@@ -270,6 +287,14 @@ actor AgentChatScanner {
             cache[url.path] = entry
         }
         let details = entry.details
+        // Antigravity's index says whether it runs, and it changes without the conversation's database changing.
+        var turnState = entry.turnState
+        if let agySummary, (kind ?? details.kind) != .automatic {
+            let age = Date().timeIntervalSince1970 - TimeInterval(stamp.modified)
+            turnState = age <= AgentChatActivity.turnStateWindow
+                ? AgentChatActivity.agyTurnState(status: agySummary.status)
+                : nil
+        }
 
         return AgentChat(
             tool: tool,
@@ -283,8 +308,43 @@ actor AgentChatScanner {
             fileURL: url,
             size: stamp.size,
             isArchived: isArchived,
-            turnState: entry.turnState
+            turnState: turnState
         )
+    }
+}
+
+// MARK: - Antigravity
+
+extension AgentChatScanner {
+    private func agyChats(seen: inout Set<String>) -> [AgentChat] {
+        var chats: [AgentChat] = []
+        for summary in currentAgySummaries().values {
+            let url = AgyConversation.conversationURL(of: summary.id, in: roots.agy)
+            let chat = chat(
+                at: url,
+                tool: .agy,
+                // A subagent's conversation.
+                kind: summary.parentID.isEmpty ? nil : .automatic,
+                names: summary.title.isEmpty ? [:] : [summary.id: summary.title],
+                agySummary: summary,
+                seen: &seen
+            )
+            if let chat {
+                chats.append(chat)
+            }
+        }
+        return chats
+    }
+
+    private func currentAgySummaries() -> [String: AgyConversation.Summary] {
+        let url = AgyConversation.indexURL(in: roots.agy)
+        let stamp = Stamp(ofDatabase: url)
+        if let agySummaries, agySummaries.stamp == stamp {
+            return agySummaries.summaries
+        }
+        let summaries = AgyConversation.summaries(in: url)
+        agySummaries = (stamp, summaries)
+        return summaries
     }
 }
 

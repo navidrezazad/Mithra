@@ -56,9 +56,9 @@ enum MarkdownHeadingAnchors {
         var counts: [String: Int] = [:]
         for (line, heading) in headings(in: text) {
             let slug = self.slug(heading).isEmpty ? "section" : self.slug(heading)
-            let count = counts[slug, default: 0]
-            counts[slug] = count + 1
-            if (count == 0 ? slug : "\(slug)-\(count)") == wanted {
+            let occurrences = counts[slug, default: 0]
+            counts[slug] = occurrences + 1
+            if (occurrences == 0 ? slug : "\(slug)-\(occurrences)") == wanted {
                 return line
             }
         }

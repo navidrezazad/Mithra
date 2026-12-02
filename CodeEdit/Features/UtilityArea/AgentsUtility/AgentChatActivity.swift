@@ -11,8 +11,9 @@ import Foundation
 ///
 /// The end of a chat's file says whether the agent was in the middle of its turn: Claude Code's last message is a
 /// prompt, a tool call or a tool's result until the agent ends its turn, and Codex marks the start and end of each
-/// turn. When the chat runs in a terminal here, the terminal says more: whether it asked for attention (a bell or a
-/// notification nobody saw), and whether the agent still runs in it.
+/// turn. Antigravity's index says whether each conversation runs. When the chat runs in a terminal here, the terminal
+/// says more: whether it asked for attention (a bell or a notification nobody saw), and whether the agent still runs
+/// in it.
 enum AgentChatActivity {
     /// The end of the file read for the turn state.
     static let tailLength = 256 * 1024
@@ -69,7 +70,9 @@ enum AgentChatActivity {
     // MARK: - Turn state
 
     /// Whether the agent was in the middle of its turn, from the last messages or turn marks in the file.
+    /// Antigravity's comes from its index instead (see ``agyTurnState(status:)``).
     static func turnState(of url: URL, tool: AgentChat.Tool) -> AgentChat.TurnState? {
+        guard tool != .agy else { return nil }
         let lines = JSONLines.tail(of: url, length: tailLength).lines
         let codexMarks = [Data("\"task_".utf8), Data("turn_aborted".utf8)]
         for line in lines.reversed() {
@@ -121,6 +124,15 @@ enum AgentChatActivity {
         case "end_turn", "stop_sequence", "max_tokens", "refusal": return .finished
         // A tool call, or a message still being written.
         default: return .inProgress
+        }
+    }
+
+    /// What Antigravity's index says about a conversation: whether it runs, or is idle.
+    static func agyTurnState(status: String) -> AgentChat.TurnState? {
+        switch status {
+        case "CASCADE_RUN_STATUS_RUNNING", "CASCADE_RUN_STATUS_BUSY", "CASCADE_RUN_STATUS_CANCELING": return .inProgress
+        case "CASCADE_RUN_STATUS_IDLE": return .finished
+        default: return nil
         }
     }
 

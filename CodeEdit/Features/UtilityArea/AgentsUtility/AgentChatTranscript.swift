@@ -26,6 +26,8 @@ enum AgentChatTranscript {
     /// The end of the file read for "Open Transcript", and the most text the transcript holds.
     static let transcriptLength = 24 * 1024 * 1024
     static let maximumTranscriptText = 3 * 1024 * 1024
+    /// The latest steps of an Antigravity conversation read for its latest messages.
+    static let recentAgySteps = 200
 
     // MARK: - Messages
 
@@ -105,13 +107,21 @@ enum AgentChatTranscript {
             || text.hasPrefix("# AGENTS.md")
     }
 
+    /// The messages in lines of a Claude Code or Codex file. Antigravity's are read from its database (see
+    /// ``AgyConversation/messages(in:lastSteps:)``).
     static func messages(in lines: [Data], tool: AgentChat.Tool) -> [AgentChatMessage] {
         var messages: [AgentChatMessage] = []
         var events: [AgentChatMessage] = []
         for line in lines {
             guard let object = JSONLines.object(line) else { continue }
             let date = AgentChatDates.date(object["timestamp"])
-            if let found = tool == .claude ? Self.message(fromClaude: object) : Self.message(fromCodex: object) {
+            let found: (role: AgentChatMessage.Role, text: String)?
+            switch tool {
+            case .claude: found = Self.message(fromClaude: object)
+            case .codex: found = Self.message(fromCodex: object)
+            case .agy: found = nil
+            }
+            if let found {
                 messages.append(AgentChatMessage(id: messages.count, role: found.role, text: found.text, date: date))
             } else if tool == .codex, let event = eventMessage(fromCodex: object) {
                 events.append(AgentChatMessage(id: events.count, role: event.role, text: event.text, date: date))
@@ -122,8 +132,10 @@ enum AgentChatTranscript {
 
     /// The last messages of a chat, each cut to a few lines.
     static func recentMessages(of chat: AgentChat, count: Int = 6, maximumLength: Int = 600) -> [AgentChatMessage] {
-        let lines = JSONLines.tail(of: chat.fileURL, length: recentLength).lines
-        return Self.messages(in: lines, tool: chat.tool).suffix(count).map { message in
+        let messages = chat.tool == .agy
+            ? AgyConversation.messages(in: chat.fileURL, lastSteps: recentAgySteps)
+            : Self.messages(in: JSONLines.tail(of: chat.fileURL, length: recentLength).lines, tool: chat.tool)
+        return messages.suffix(count).map { message in
             let text = message.text.count > maximumLength
                 ? String(message.text.prefix(maximumLength)) + "…"
                 : message.text
@@ -145,8 +157,16 @@ enum AgentChatTranscript {
     /// Writes the chat as a Markdown note in the caches folder and returns its URL. Long chats keep their most
     /// recent part.
     static func writeMarkdown(for chat: AgentChat) throws -> URL {
-        let (lines, isWholeFile) = JSONLines.tail(of: chat.fileURL, length: transcriptLength)
-        let all = Self.messages(in: lines, tool: chat.tool)
+        let all: [AgentChatMessage]
+        let isWholeFile: Bool
+        if chat.tool == .agy {
+            all = AgyConversation.messages(in: chat.fileURL)
+            isWholeFile = true
+        } else {
+            let (lines, isWhole) = JSONLines.tail(of: chat.fileURL, length: transcriptLength)
+            all = Self.messages(in: lines, tool: chat.tool)
+            isWholeFile = isWhole
+        }
         var total = 0
         var first = all.count
         while first > 0, total + all[first - 1].text.utf8.count <= maximumTranscriptText {

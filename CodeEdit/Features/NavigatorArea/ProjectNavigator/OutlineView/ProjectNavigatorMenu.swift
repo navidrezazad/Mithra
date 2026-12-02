@@ -57,6 +57,7 @@ final class ProjectNavigatorMenu: NSMenu {
                 menuItem("New Terminal Here", action: #selector(newTerminalHere)),
                 menuItem("New Claude Code Chat Here", action: #selector(newClaudeChatHere)),
                 menuItem("New Codex Chat Here", action: #selector(newCodexChatHere)),
+                menuItem("New Antigravity Chat Here", action: #selector(newAgyChatHere)),
                 NSMenuItem.separator(),
                 menuItem("Show Agent Chats in Folder", action: #selector(showAgentChats))
             ]
@@ -72,6 +73,7 @@ final class ProjectNavigatorMenu: NSMenu {
         let newTerminalHere = menuItem("New Terminal Here", action: #selector(newTerminalHere))
         let newClaudeChat = menuItem("New Claude Code Chat Here", action: #selector(newClaudeChatHere))
         let newCodexChat = menuItem("New Codex Chat Here", action: #selector(newCodexChatHere))
+        let newAgyChat = menuItem("New Antigravity Chat Here", action: #selector(newAgyChatHere))
         let sendPaths = menuItem("Send Path to Terminal", action: #selector(sendPathsToTerminal))
         sendPaths.toolTip = "Paste the path into the terminal, for the agent running in it."
         let findInFolder = menuItem("Find in Folder…", action: #selector(findInFolder))
@@ -125,6 +127,7 @@ final class ProjectNavigatorMenu: NSMenu {
             newTerminalHere,
             newClaudeChat,
             newCodexChat,
+            newAgyChat,
             sendPaths,
             NSMenuItem.separator(),
             findInFolder,

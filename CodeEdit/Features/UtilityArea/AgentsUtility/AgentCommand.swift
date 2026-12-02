@@ -10,11 +10,12 @@ import Foundation
 /// A command that starts a coding agent's chat, read from the command line a terminal's shell reports when the
 /// command starts (shell integration names the terminal after it).
 enum AgentCommand: Equatable, Sendable {
-    /// A new chat: `claude`, or `codex`, maybe with a first prompt.
+    /// A new chat: `claude`, `codex`, or `agy`, maybe with a first prompt.
     case start(AgentChat.Tool)
-    /// A chat by its ID: `claude --resume <id>`, `codex resume <id>`.
+    /// A chat by its ID: `claude --resume <id>`, `codex resume <id>`, `agy --conversation <id>`.
     case resume(AgentChat.Tool, sessionID: String)
-    /// An earlier chat chosen by the tool or in its picker: `claude --continue`, `claude --resume`, `codex resume`.
+    /// An earlier chat chosen by the tool or in its picker: `claude --continue`, `claude --resume`, `codex resume`,
+    /// `agy --continue`.
     case resumeChosen(AgentChat.Tool)
 
     var tool: AgentChat.Tool {
@@ -32,6 +33,10 @@ enum AgentCommand: Equatable, Sendable {
         "exec", "e", "login", "logout", "mcp", "mcp-server", "app-server", "apply", "a", "completion", "sandbox",
         "debug", "proto", "cloud", "features", "help", "generate-ts"
     ]
+    /// Antigravity's commands that don't open a chat.
+    private static let agySubcommands: Set<String> = ["plugin", "update"]
+    /// Antigravity's options that name the conversation to continue.
+    private static let agyConversationOptions: Set<String> = ["--conversation", "--resume", "-r", "-c"]
 
     /// The agent command a command line runs, or `nil` if it doesn't open a chat. The agent can come after other
     /// commands, as in `cd app && claude`.
@@ -55,7 +60,11 @@ enum AgentCommand: Equatable, Sendable {
             return nil
         }
         let arguments = Array(words.dropFirst())
-        return tool == .claude ? claude(arguments) : codex(arguments)
+        switch tool {
+        case .claude: return claude(arguments)
+        case .codex: return codex(arguments)
+        case .agy: return agy(arguments)
+        }
     }
 
     private static func claude(_ arguments: [String]) -> AgentCommand? {
@@ -90,6 +99,32 @@ enum AgentCommand: Equatable, Sendable {
             return .resumeChosen(.codex)
         }
         return codexSubcommands.contains(first) ? nil : .start(.codex)
+    }
+
+    private static func agy(_ arguments: [String]) -> AgentCommand? {
+        // A headless run, which answers one prompt and quits.
+        let headless: Set<String> = ["-p", "--print", "--prompt"]
+        if arguments.contains(where: { argument in
+            headless.contains(argument) || argument.hasPrefix("--print=") || argument.hasPrefix("--prompt=")
+        }) {
+            return nil
+        }
+        if let first = arguments.first, agySubcommands.contains(first) {
+            return nil
+        }
+        for (index, argument) in arguments.enumerated() {
+            for option in ["--conversation=", "--resume="] where argument.hasPrefix(option) {
+                return session(String(argument.dropFirst(option.count)), of: .agy)
+            }
+            if agyConversationOptions.contains(argument) {
+                let next = index + 1 < arguments.count ? arguments[index + 1] : ""
+                return session(next, of: .agy)
+            }
+        }
+        if arguments.contains("--continue") {
+            return .resumeChosen(.agy)
+        }
+        return .start(.agy)
     }
 
     /// A chat by its ID when the argument is one (IDs are UUIDs), and otherwise the one chosen in the tool.

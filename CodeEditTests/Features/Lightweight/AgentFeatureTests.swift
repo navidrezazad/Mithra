@@ -226,7 +226,8 @@ final class AgentFeatureTests: XCTestCase {
     func testMarksAreKeptWithNamesAndOlderFilesStillLoad() async throws {
         let roots = AgentChatScanner.Roots(
             claudeProjects: root.appending(path: "claude/projects", directoryHint: .isDirectory),
-            codex: root.appending(path: "codex", directoryHint: .isDirectory)
+            codex: root.appending(path: "codex", directoryHint: .isDirectory),
+            agy: root.appending(path: "agy", directoryHint: .isDirectory)
         )
         let folder = root.appending(path: "Projects/App", directoryHint: .isDirectory)
         _ = try writeClaudeChat(
@@ -253,7 +254,8 @@ final class AgentFeatureTests: XCTestCase {
     func testNewChatsAreMatchedWithTheirTerminal() async throws {
         let roots = AgentChatScanner.Roots(
             claudeProjects: root.appending(path: "claude/projects", directoryHint: .isDirectory),
-            codex: root.appending(path: "codex", directoryHint: .isDirectory)
+            codex: root.appending(path: "codex", directoryHint: .isDirectory),
+            agy: root.appending(path: "agy", directoryHint: .isDirectory)
         )
         let folder = root.appending(path: "Projects/App", directoryHint: .isDirectory)
         let now = Date()

@@ -8,18 +8,27 @@
 import Foundation
 
 /// A conversation with a coding agent, read from the agent's own files: Claude Code keeps them in
-/// `~/.claude/projects`, Codex in `~/.codex/sessions`.
+/// `~/.claude/projects`, Codex in `~/.codex/sessions`, and Antigravity (`agy`) in `~/.gemini/antigravity-cli`.
 struct AgentChat: Identifiable, Hashable, Sendable {
     enum Tool: String, CaseIterable, Sendable {
         case claude
         case codex
+        case agy
 
         var name: String {
-            self == .claude ? "Claude Code" : "Codex"
+            switch self {
+            case .claude: return "Claude Code"
+            case .codex: return "Codex"
+            case .agy: return "Antigravity"
+            }
         }
 
         var assistantName: String {
-            self == .claude ? "Claude" : "Codex"
+            switch self {
+            case .claude: return "Claude"
+            case .codex: return "Codex"
+            case .agy: return "Antigravity"
+            }
         }
 
         /// The command that starts a new chat.
@@ -33,7 +42,8 @@ struct AgentChat: Identifiable, Hashable, Sendable {
         case chat
         /// A thread an agent started (Codex).
         case agentThread
-        /// A session the tool ran on its own, such as Codex's guardian reviews or a Claude Code subagent.
+        /// A session the tool ran on its own, such as Codex's guardian reviews or a Claude Code or Antigravity
+        /// subagent.
         case automatic
     }
 
@@ -61,7 +71,8 @@ struct AgentChat: Identifiable, Hashable, Sendable {
         case waitingForYou
     }
 
-    /// The file's path: unique even for subagent files that share their parent's session ID.
+    /// The file's path (an Antigravity conversation's database): unique even for subagent files that share their
+    /// parent's session ID.
     var id: String { fileURL.path }
     let tool: Tool
     let sessionID: String
@@ -100,6 +111,7 @@ struct AgentChat: Identifiable, Hashable, Sendable {
         switch tool {
         case .claude: return "claude --resume \(sessionID)"
         case .codex: return "codex resume \(sessionID)"
+        case .agy: return "agy --conversation \(sessionID)"
         }
     }
 

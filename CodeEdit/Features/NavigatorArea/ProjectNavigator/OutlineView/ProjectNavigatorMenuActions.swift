@@ -112,6 +112,14 @@ extension ProjectNavigatorMenu {
         AgentTerminalActions.startChat(with: .codex, in: folder, workspace: workspace)
     }
 
+    /// Opens a terminal in the folder (or the file's folder) and starts a new Antigravity (`agy`) chat in it.
+    @MainActor
+    @objc
+    func newAgyChatHere() {
+        guard let folder = itemFolder, let workspace else { return }
+        AgentTerminalActions.startChat(with: .agy, in: folder, workspace: workspace)
+    }
+
     /// Pastes the selected items' paths into the terminal.
     @MainActor
     @objc

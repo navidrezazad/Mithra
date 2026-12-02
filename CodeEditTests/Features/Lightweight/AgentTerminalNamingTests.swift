@@ -20,7 +20,8 @@ final class AgentTerminalNamingTests: XCTestCase {
             .appending(path: "AgentTerminalNamingTests-\(UUID().uuidString)", directoryHint: .isDirectory)
         roots = AgentChatScanner.Roots(
             claudeProjects: root.appending(path: "claude/projects", directoryHint: .isDirectory),
-            codex: root.appending(path: "codex", directoryHint: .isDirectory)
+            codex: root.appending(path: "codex", directoryHint: .isDirectory),
+            agy: root.appending(path: "agy", directoryHint: .isDirectory)
         )
         folder = root.appending(path: "Projects/App", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
