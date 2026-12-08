@@ -16,14 +16,16 @@ import CodeEditSourceEditor
 class EditorInstance: ObservableObject, Hashable, Identifiable {
     enum Presentation: String, Codable {
         case source
+        /// The rendered file: a Markdown preview, or an HTML page (the name is older than HTML previews, and is kept
+        /// because restored tabs are saved with it).
         case markdownPreview
-        /// Markdown source and its live preview side by side.
+        /// The source and its live preview side by side.
         case split
 
-        /// How a file opens by default: Markdown files open in the rendered preview.
-        /// The source, or both side by side, is a menu command (or double-click) away.
+        /// How a file opens by default: Markdown and HTML files open in the rendered preview.
+        /// The source, or both side by side, is a menu command (or, for Markdown, a double-click) away.
         static func defaultPresentation(for url: URL) -> Presentation {
-            url.isMarkdownDocument ? .markdownPreview : .source
+            url.hasRenderedPreview ? .markdownPreview : .source
         }
     }
 
@@ -60,6 +62,9 @@ class EditorInstance: ObservableObject, Hashable, Identifiable {
 
     /// Markdown editing features for the source editor (pasting and dropping images).
     lazy var markdownEditing = MarkdownEditingCoordinator(editorInstance: self)
+
+    /// The rendered page of an HTML file, kept while other tabs are shown so a slide deck stays on its slide.
+    @MainActor lazy var htmlPreviewPage = HTMLPreviewPage()
 
     /// Publishes zero-based lines that should be revealed, so previews can scroll to them.
     let revealLineSubject = PassthroughSubject<Int, Never>()

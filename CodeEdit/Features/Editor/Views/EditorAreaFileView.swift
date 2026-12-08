@@ -28,17 +28,25 @@ struct EditorAreaFileView: View {
             // content scrolls under the bars.
             switch editorInstance.presentation {
             case .markdownPreview:
-                MarkdownPreviewView(
-                    codeFile: codeFile,
-                    editorInstance: editorInstance,
-                    isActive: editor.selectedTab == editorInstance
-                )
+                if editorInstance.file.url.isHTMLDocument {
+                    HTMLPreviewView(editorInstance: editorInstance)
+                } else {
+                    MarkdownPreviewView(
+                        codeFile: codeFile,
+                        editorInstance: editorInstance,
+                        isActive: editor.selectedTab == editorInstance
+                    )
+                }
             case .split:
-                MarkdownSplitView(
-                    editorInstance: editorInstance,
-                    codeFile: codeFile,
-                    isActive: editor.selectedTab == editorInstance
-                )
+                if editorInstance.file.url.isHTMLDocument {
+                    HTMLSplitView(editorInstance: editorInstance, codeFile: codeFile)
+                } else {
+                    MarkdownSplitView(
+                        editorInstance: editorInstance,
+                        codeFile: codeFile,
+                        isActive: editor.selectedTab == editorInstance
+                    )
+                }
             case .source:
                 if editorInstance.file.url.isMarkdownDocument {
                     MarkdownSourceEditorView(editorInstance: editorInstance, codeFile: codeFile)

@@ -265,7 +265,7 @@ final class Editor: ObservableObject, Identifiable {
     }
 
     func openMarkdownPairForSelectedFile() {
-        guard let file = selectedTab?.file, file.url.isMarkdownDocument else {
+        guard let file = selectedTab?.file, file.url.hasRenderedPreview else {
             return
         }
 
@@ -273,7 +273,7 @@ final class Editor: ObservableObject, Identifiable {
     }
 
     func closeMarkdownPairForSelectedFile() {
-        guard let file = selectedTab?.file, file.url.isMarkdownDocument else {
+        guard let file = selectedTab?.file, file.url.hasRenderedPreview else {
             return
         }
 
@@ -293,14 +293,14 @@ final class Editor: ObservableObject, Identifiable {
         setMarkdownPresentation(presentation)
     }
 
-    /// Shows a Markdown tab as source, preview, or both side by side, by replacing the tab in place.
+    /// Shows a Markdown or HTML tab as source, preview, or both side by side, by replacing the tab in place.
     /// If the file already has a tab with that presentation (separate source and preview tabs), selects it.
     /// - Parameters:
     ///   - presentation: The presentation to show.
     ///   - tab: The tab to change. Defaults to the selected tab.
     ///   - line: A zero-based source line to reveal once the tab appears.
     func setMarkdownPresentation(_ presentation: Tab.Presentation, for tab: Tab? = nil, revealing line: Int? = nil) {
-        guard let tab = tab ?? selectedTab, tab.file.url.isMarkdownDocument else {
+        guard let tab = tab ?? selectedTab, tab.file.url.hasRenderedPreview else {
             return
         }
 
@@ -348,7 +348,7 @@ final class Editor: ObservableObject, Identifiable {
 
     /// Opens the file's source and preview as two separate tabs, source first.
     func openMarkdownPair(for file: CEWorkspaceFile) {
-        guard file.url.isMarkdownDocument else {
+        guard file.url.hasRenderedPreview else {
             openTab(file: file)
             return
         }
@@ -377,9 +377,9 @@ final class Editor: ObservableObject, Identifiable {
         openTab(tab: preview)
     }
 
-    /// An open tab for a Markdown file, in any presentation, so opening the file again selects it.
+    /// An open tab for a Markdown or HTML file, in any presentation, so opening the file again selects it.
     private func existingMarkdownTab(for file: CEWorkspaceFile) -> Tab? {
-        guard file.url.isMarkdownDocument else { return nil }
+        guard file.url.hasRenderedPreview else { return nil }
         return tabs.first { $0.file == file }
     }
 
@@ -389,9 +389,9 @@ final class Editor: ObservableObject, Identifiable {
     ///   - file: the file to open.
     ///   - asTemporary: indicates whether the tab should be opened as a temporary tab or a permanent tab.
     func openTab(file: CEWorkspaceFile, asTemporary: Bool) {
-        if file.url.isMarkdownDocument {
-            // Markdown files open directly in the rendered preview (or select the file's open tab); the
-            // source, or both side by side, is available via Editor ▸ Markdown.
+        if file.url.hasRenderedPreview {
+            // Markdown and HTML files open directly in the rendered preview (or select the file's open tab); the
+            // source, or both side by side, is available via Editor ▸ Preview.
             openTab(tab: existingMarkdownTab(for: file) ?? markdownTab(for: file, presentation: .markdownPreview))
             return
         }
@@ -468,9 +468,9 @@ final class Editor: ObservableObject, Identifiable {
     ///   - index: Index where the tab needs to be added. If nil, it is added to the back.
     ///   - fromHistory: Indicates whether the tab has been opened from going back in history.
     func openTab(file: CEWorkspaceFile, at index: Int? = nil, fromHistory: Bool = false) {
-        if file.url.isMarkdownDocument {
-            // Markdown files open directly in the rendered preview (or select the file's open tab); the
-            // source, or both side by side, is available via Editor ▸ Markdown.
+        if file.url.hasRenderedPreview {
+            // Markdown and HTML files open directly in the rendered preview (or select the file's open tab); the
+            // source, or both side by side, is available via Editor ▸ Preview.
             let tab = existingMarkdownTab(for: file) ?? markdownTab(for: file, presentation: .markdownPreview)
             openTab(tab: tab, at: index, fromHistory: fromHistory)
             return

@@ -44,7 +44,7 @@ struct EditorTabBarContextMenu: ViewModifier {
                 }
                 .keyboardShortcut("w", modifiers: [.command])
 
-                if item.file.url.isMarkdownDocument {
+                if item.file.url.hasRenderedPreview {
                     Button("Close Source and Preview Tabs") {
                         withAnimation {
                             tabs.closeTab(file: item.file)
@@ -107,6 +107,12 @@ struct EditorTabBarContextMenu: ViewModifier {
 
                     Button("Export Preview as PDF...") {
                         exportMarkdownPreviewAsPDF()
+                    }
+                }
+
+                if item.file.url.isHTMLDocument {
+                    Button("Open in Browser") {
+                        HTMLPreviewPage.openInBrowser(item.file.url)
                     }
                 }
             }

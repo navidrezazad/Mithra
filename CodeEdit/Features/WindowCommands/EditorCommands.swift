@@ -23,6 +23,15 @@ struct EditorCommands: Commands {
         return tab
     }
 
+    /// The selected tab, when its file has a rendered preview (Markdown or HTML).
+    private var selectedPreviewableTab: Editor.Tab? {
+        guard let tab = editor?.selectedTab, tab.file.url.hasRenderedPreview else {
+            return nil
+        }
+
+        return tab
+    }
+
     var body: some Commands {
         CommandMenu("Editor") {
             Menu("Structure") {
@@ -37,39 +46,48 @@ struct EditorCommands: Commands {
                 .keyboardShortcut("]", modifiers: [.command, .option])
             }
 
-            Menu("Markdown") {
+            Menu("Preview") {
                 Button("Show Source") {
                     editor?.setMarkdownPresentation(.source)
                 }
                 .keyboardShortcut("1", modifiers: [.control, .command])
-                .disabled(selectedMarkdownTab == nil || selectedMarkdownTab?.presentation == .source)
+                .disabled(selectedPreviewableTab == nil || selectedPreviewableTab?.presentation == .source)
 
                 Button("Show Source and Preview Side by Side") {
                     editor?.setMarkdownPresentation(.split)
                 }
                 .keyboardShortcut("2", modifiers: [.control, .command])
-                .disabled(selectedMarkdownTab == nil || selectedMarkdownTab?.presentation == .split)
+                .disabled(selectedPreviewableTab == nil || selectedPreviewableTab?.presentation == .split)
 
                 Button("Show Preview") {
                     editor?.setMarkdownPresentation(.markdownPreview)
                 }
                 .keyboardShortcut("3", modifiers: [.control, .command])
-                .disabled(selectedMarkdownTab == nil || selectedMarkdownTab?.presentation == .markdownPreview)
+                .disabled(selectedPreviewableTab == nil || selectedPreviewableTab?.presentation == .markdownPreview)
 
                 Divider()
 
                 Button("Open Source and Preview Tabs") {
                     editor?.openMarkdownPairForSelectedFile()
                 }
-                .disabled(selectedMarkdownTab == nil)
+                .disabled(selectedPreviewableTab == nil)
 
                 Button("Close Source and Preview Tabs") {
                     editor?.closeMarkdownPairForSelectedFile()
                 }
-                .disabled(selectedMarkdownTab == nil)
+                .disabled(selectedPreviewableTab == nil)
 
                 Divider()
 
+                Button("Open in Browser") {
+                    if let url = editor?.selectedTab?.file.url {
+                        HTMLPreviewPage.openInBrowser(url)
+                    }
+                }
+                .disabled(editor?.selectedTab?.file.url.isHTMLDocument != true)
+            }
+
+            Menu("Markdown") {
                 Button("Export Preview as HTML...") {
                     exportSelectedMarkdown()
                 }
